@@ -1,4 +1,4 @@
-/** Channels configured per guild via /setup. */
+/** Settings configured per guild via /setup. */
 export interface GuildSettings {
   /** Forum where movie threads are created (required for /movie). */
   forumChannelId?: string;
@@ -6,6 +6,8 @@ export interface GuildSettings {
   movieChannelId?: string;
   /** Admin log chat. */
   logChannelId?: string;
+  /** Role allowed to use /movie (members with Manage Server always can). Unset = everyone. */
+  allowedRoleId?: string;
 }
 
 export type GuildSettingKey = keyof GuildSettings;

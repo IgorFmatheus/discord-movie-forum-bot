@@ -1,7 +1,7 @@
 import { JsonStore } from '../infra/JsonStore.js';
 import type { GuildSettingKey, GuildSettings } from '../types/guild.js';
 
-/** Channels configured per guild (data/guilds.json). */
+/** Settings configured per guild (data/guilds.json). */
 export class GuildSettingsRepository {
   constructor(private readonly store: JsonStore<GuildSettings> = new JsonStore('guilds.json')) {}
 
@@ -9,11 +9,11 @@ export class GuildSettingsRepository {
     return (await this.store.get(guildId)) ?? {};
   }
 
-  /** Sets (or clears, with `null`) one of the guild's channels. */
-  async setChannel(guildId: string, key: GuildSettingKey, channelId: string | null): Promise<GuildSettings> {
+  /** Sets (or clears, with `null`) one of the guild's settings. */
+  async set(guildId: string, key: GuildSettingKey, value: string | null): Promise<GuildSettings> {
     const next = await this.store.update(guildId, (current = {}) => {
       const settings: GuildSettings = { ...current };
-      if (channelId) settings[key] = channelId;
+      if (value) settings[key] = value;
       else delete settings[key];
       return settings;
     });

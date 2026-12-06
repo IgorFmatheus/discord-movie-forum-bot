@@ -12,9 +12,9 @@ after(() => rm(dir, { recursive: true, force: true }));
 
 test('GuildSettingsRepository sets and clears channels per guild', async () => {
   const repo = new GuildSettingsRepository(new JsonStore('guilds.json', dir));
-  await repo.setChannel('g1', 'forumChannelId', '111');
-  await repo.setChannel('g1', 'logChannelId', '222');
-  await repo.setChannel('g1', 'logChannelId', null);
+  await repo.set('g1', 'forumChannelId', '111');
+  await repo.set('g1', 'logChannelId', '222');
+  await repo.set('g1', 'logChannelId', null);
 
   assert.deepEqual(await repo.get('g1'), { forumChannelId: '111' });
   assert.deepEqual(await repo.get('outro'), {});

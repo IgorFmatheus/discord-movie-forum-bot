@@ -5,15 +5,18 @@ Bot de Discord que pesquisa filmes no **IMDb**, deixa o usuário escolher o film
 ## Como funciona
 
 ### 1. Configuração (administradores)
-Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **Configurar canais**. O mesmo painel abre com **`/setup`**. Nele, o administrador escolhe três canais clicando nos menus:
+Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **Configurar o bot**. O mesmo painel abre com **`/setup`**. Nele, o administrador escolhe nos menus:
 
-| Canal | Para quê |
+| Item | Para quê |
 |---|---|
 | **Fórum de filmes** *(obrigatório)* | Onde os tópicos dos filmes são criados |
 | **Chat de filmes** | Onde o bot anuncia cada filme novo, com um link para o tópico |
 | **Log dos administradores** | Registro de quem publicou o quê, mudanças na configuração e erros |
+| **Cargo com acesso ao bot** | Quem pode usar `/movie`. Sem cargo definido, todos podem. Quem tem **Gerenciar servidor** sempre pode |
 
 O painel avisa se faltar alguma permissão do bot em algum desses canais. Cada servidor tem a sua própria configuração.
+
+> **Esconder o comando de quem não tem o cargo:** o bot bloqueia o uso, mas o Discord não deixa bots alterarem a tela de Integrações. Para que o `/movie` nem apareça para os outros membros, vá em **Configurações do servidor → Integrações → cine-bot → `/movie`**, desative **@everyone** e adicione o mesmo cargo.
 
 ### 2. Publicando um filme
 ```

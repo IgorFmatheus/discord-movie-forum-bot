@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import type { CustomId } from '../core/CustomId.js';
 import type { GuildSettingsRepository } from '../repositories/GuildSettingsRepository.js';
+import { AccessPolicy } from '../services/AccessPolicy.js';
 import { ForumPublisher } from '../services/ForumPublisher.js';
 import { LogLevel, type GuildLogger } from '../services/GuildLogger.js';
 import type { MovieService } from '../services/MovieService.js';
@@ -48,6 +49,13 @@ export class MovieCommand extends SlashCommand {
 
   async execute(interaction: ChatInputCommandInteraction<'cached'>): Promise<unknown> {
     const settings = await this.deps.settings.get(interaction.guildId);
+    if (!AccessPolicy.canUseBot(settings, interaction.member)) {
+      return interaction.reply({
+        content: `Você precisa do cargo <@&${settings.allowedRoleId}> para usar este comando.`,
+        flags: MessageFlags.Ephemeral,
+        allowedMentions: { parse: [] },
+      });
+    }
     if (!settings.forumChannelId) {
       return interaction.reply({
         content: 'O fórum de filmes ainda não foi definido. Um administrador precisa usar `/setup`.',
