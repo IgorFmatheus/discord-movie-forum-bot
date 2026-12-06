@@ -17,7 +17,7 @@ import { TemplateRenderer } from './services/TemplateRenderer.js';
 import type { MovieSearchState } from './types/session.js';
 
 const config = AppConfig.fromEnv();
-for (const warning of config.warnings) console.warn(`⚠️ ${warning}`);
+for (const warning of config.warnings) console.warn(`Warning: ${warning}`);
 
 const bot = new CineBot();
 

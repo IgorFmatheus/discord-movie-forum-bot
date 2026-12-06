@@ -77,7 +77,7 @@ export class ForumPublisher {
     const embed = new EmbedBuilder()
       .setColor(IMDB_YELLOW)
       .setAuthor({ name: 'Novo filme no fórum' })
-      .setTitle(`🎬 ${ForumPublisher.displayTitle(movie)}`)
+      .setTitle(`${ForumPublisher.displayTitle(movie)}`)
       .setURL(thread.url)
       .setFooter({ text: `Publicado por ${author.displayName}`, iconURL: author.displayAvatarURL() });
     if (movie.plot) embed.setDescription(truncate(movie.plot, 300));
@@ -86,11 +86,11 @@ export class ForumPublisher {
     const fields: [string, string | null][] = [
       ['Gênero', movie.genres || null],
       ['Direção', movie.director],
-      ['IMDb', movie.imdbRating ? `⭐ ${movie.imdbRating}/10` : null],
+      ['IMDb', movie.imdbRating ? `${movie.imdbRating}/10` : null],
     ];
     for (const [name, value] of fields) if (value) embed.addFields({ name, value, inline: true });
 
-    const button = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(thread.url).setLabel('Abrir tópico').setEmoji('💬');
+    const button = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(thread.url).setLabel('Abrir tópico');
     await channel.send({ embeds: [embed], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)] });
   }
 

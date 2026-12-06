@@ -56,7 +56,7 @@ export class MovieSearchView {
       .setAccentColor(IMDB_YELLOW)
       .addTextDisplayComponents(
         UI.text(
-          `## 🔎 Resultados para "${escapeMarkdown(query)}"\n` +
+          `## Resultados para "${escapeMarkdown(query)}"\n` +
             `${results.length} filme(s) encontrado(s) · página ${page + 1} de ${pages}\n` +
             '-# Clique em **Escolher** no filme que você procura.',
         ),
@@ -70,14 +70,14 @@ export class MovieSearchView {
       container.addSeparatorComponents(UI.separator());
       this.addWithPoster(container, lines.join('\n'), result.poster, result.title);
       container.addActionRowComponents(
-        UI.row(UI.button(this.id(SearchAction.pick, session.id, start + i), 'Escolher', ButtonStyle.Primary, '✅')),
+        UI.row(UI.button(this.id(SearchAction.pick, session.id, start + i), 'Escolher', ButtonStyle.Primary)),
       );
     });
 
     const nav = UI.row(
-      UI.button(this.id(SearchAction.page, session.id, page - 1), 'Anterior', ButtonStyle.Secondary, '◀️').setDisabled(page === 0),
+      UI.button(this.id(SearchAction.page, session.id, page - 1), 'Anterior', ButtonStyle.Secondary).setDisabled(page === 0),
       UI.button(this.id(SearchAction.cancel, session.id), 'Cancelar'),
-      UI.button(this.id(SearchAction.page, session.id, page + 1), 'Próxima', ButtonStyle.Secondary, '▶️').setDisabled(page >= pages - 1),
+      UI.button(this.id(SearchAction.page, session.id, page + 1), 'Próxima', ButtonStyle.Secondary).setDisabled(page >= pages - 1),
     );
 
     return { flags: UI.V2, components: [container, nav] };
@@ -90,12 +90,12 @@ export class MovieSearchView {
     if (movie.tagline) head.push(`> ${escapeMarkdown(movie.tagline)}`);
 
     const facts: [string, string | null][] = [
-      ['🎭 Gênero', movie.genres || null],
-      ['🎬 Direção', movie.director],
-      ['⭐ Elenco', movie.actors],
-      ['⏱️ Duração', movie.runtime],
-      ['🔞 Classificação', movie.rated],
-      ['📊 IMDb', movie.imdbRating ? `${movie.imdbRating}/10${movie.imdbVotes ? ` (${movie.imdbVotes} votos)` : ''}` : null],
+      ['Gênero', movie.genres || null],
+      ['Direção', movie.director],
+      ['Elenco', movie.actors],
+      ['Duração', movie.runtime],
+      ['Classificação', movie.rated],
+      ['IMDb', movie.imdbRating ? `${movie.imdbRating}/10${movie.imdbVotes ? ` (${movie.imdbVotes} votos)` : ''}` : null],
     ];
     const factLines = facts.filter(([, v]) => v).map(([k, v]) => `**${k}:** ${escapeMarkdown(v!)}`);
 
@@ -109,25 +109,25 @@ export class MovieSearchView {
       const note = canForce ? '' : '\n-# Apenas moderadores podem publicar novamente.';
       container
         .addSeparatorComponents(UI.separator())
-        .addTextDisplayComponents(UI.text(`⚠️ Este filme já tem um tópico no fórum: ${existingUrl}${note}`));
+        .addTextDisplayComponents(UI.text(`Este filme já tem um tópico no fórum: ${existingUrl}${note}`));
     }
 
     const buttons: ButtonBuilder[] = [];
     if (!existingUrl) {
-      buttons.push(UI.button(this.id(SearchAction.publish, session.id), 'Publicar no fórum', ButtonStyle.Success, '📌'));
+      buttons.push(UI.button(this.id(SearchAction.publish, session.id), 'Publicar no fórum', ButtonStyle.Success));
     } else {
       buttons.push(UI.link(existingUrl, 'Ver tópico'));
       if (canForce) buttons.push(UI.button(this.id(SearchAction.force, session.id), 'Publicar mesmo assim', ButtonStyle.Danger));
     }
-    if (session.results.length > 1) buttons.push(UI.button(this.id(SearchAction.back, session.id), 'Voltar', ButtonStyle.Secondary, '◀️'));
+    if (session.results.length > 1) buttons.push(UI.button(this.id(SearchAction.back, session.id), 'Voltar', ButtonStyle.Secondary));
     buttons.push(UI.button(this.id(SearchAction.cancel, session.id), 'Cancelar'));
 
     return { flags: UI.V2, components: [container, UI.row(...buttons)] };
   }
 
   published(movie: Movie, threadUrl: string, warnings: readonly string[] = []): ComponentsV2Message {
-    const lines = [`✅ **${escapeMarkdown(movie.title)}** foi publicado no fórum!`, ...warnings.map((w) => `-# ⚠️ ${w}`)];
-    return { flags: UI.V2, components: [UI.text(lines.join('\n')), UI.row(UI.link(threadUrl, 'Abrir tópico', '💬'))] };
+    const lines = [`**${escapeMarkdown(movie.title)}** foi publicado no fórum!`, ...warnings.map((w) => `-# ${w}`)];
+    return { flags: UI.V2, components: [UI.text(lines.join('\n')), UI.row(UI.link(threadUrl, 'Abrir tópico'))] };
   }
 
   private id(action: SearchAction, sessionId: string, ...args: number[]): string {

@@ -57,7 +57,7 @@ export class SetupCommand extends SlashCommand implements GuildJoinListener {
     await interaction.update(await this.panel(interaction.guild));
 
     await this.deps.logger.log(interaction.guildId, {
-      title: '⚙️ Configuração alterada',
+      title: 'Configuração alterada',
       description: `**${slot.label}:** ${channelId ? `<#${channelId}>` : 'removido'}\n**Por:** <@${interaction.user.id}>`,
       level: LogLevel.info,
       user: interaction.user,

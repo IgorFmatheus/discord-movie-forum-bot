@@ -13,4 +13,4 @@ const body = allCommandDefinitions.map((d) => d.toJSON());
 const route = devGuildId ? Routes.applicationGuildCommands(clientId, devGuildId) : Routes.applicationCommands(clientId);
 await rest.put(route, { body });
 
-console.log(`✅ Registered ${body.length} command(s) ${devGuildId ? `on guild ${devGuildId}` : 'globally'}.`);
+console.log(`Registered ${body.length} command(s) ${devGuildId ? `on guild ${devGuildId}` : 'globally'}.`);

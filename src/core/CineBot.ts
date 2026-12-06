@@ -38,7 +38,7 @@ export class CineBot {
 
   async start(token: string): Promise<void> {
     this.client.once(Events.ClientReady, (c) => {
-      console.log(`🤖 Logged in as ${c.user.tag} on ${c.guilds.cache.size} guild(s)`);
+      console.log(`Logged in as ${c.user.tag} on ${c.guilds.cache.size} guild(s)`);
     });
     this.client.on(Events.GuildCreate, (guild) => void this.onGuildJoin(guild));
     this.client.on(Events.InteractionCreate, (interaction) => void this.onInteraction(interaction));
@@ -50,7 +50,7 @@ export class CineBot {
   }
 
   private async onGuildJoin(guild: Guild): Promise<void> {
-    console.log(`➕ Joined guild ${guild.name} (${guild.id})`);
+    console.log(`Joined guild ${guild.name} (${guild.id})`);
     for (const command of this.commands.values()) {
       if (!isGuildJoinListener(command)) continue;
       await command.onGuildJoin(guild).catch((err: Error) => console.error(`${command.name}.onGuildJoin failed:`, err.message));
@@ -77,11 +77,11 @@ export class CineBot {
     if (!expected) console.error(err);
 
     if (interaction.isRepliable()) {
-      await CineBot.replyError(interaction, expected ? `⚠️ ${err.message}` : `❌ Algo deu errado: ${err.message}`);
+      await CineBot.replyError(interaction, expected ? `${err.message}` : `Algo deu errado: ${err.message}`);
     }
     if (!expected) {
       await this.logger?.log(interaction.guildId, {
-        title: '❌ Erro',
+        title: 'Erro',
         description: `\`${err.message}\``,
         level: LogLevel.error,
         user: interaction.user,

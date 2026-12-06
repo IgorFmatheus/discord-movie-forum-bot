@@ -1,17 +1,17 @@
-# 🎬 cine-bot
+# cine-bot
 
 Bot de Discord que pesquisa filmes no **IMDb**, deixa o usuário escolher o filme certo (com capa, título e ano) e cria o tópico no **fórum de filmes** seguindo um modelo predefinido.
 
 ## Como funciona
 
 ### 1. Configuração (administradores)
-Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **⚙️ Configurar canais**. O mesmo painel abre com **`/setup`**. Nele, o administrador escolhe três canais clicando nos menus:
+Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **Configurar canais**. O mesmo painel abre com **`/setup`**. Nele, o administrador escolhe três canais clicando nos menus:
 
 | Canal | Para quê |
 |---|---|
-| 📚 **Fórum de filmes** *(obrigatório)* | Onde os tópicos dos filmes são criados |
-| 🎬 **Chat de filmes** | Onde o bot anuncia cada filme novo, com um link para o tópico |
-| 🛡️ **Log dos administradores** | Registro de quem publicou o quê, mudanças na configuração e erros |
+| **Fórum de filmes** *(obrigatório)* | Onde os tópicos dos filmes são criados |
+| **Chat de filmes** | Onde o bot anuncia cada filme novo, com um link para o tópico |
+| **Log dos administradores** | Registro de quem publicou o quê, mudanças na configuração e erros |
 
 O painel avisa se faltar alguma permissão do bot em algum desses canais. Cada servidor tem a sua própria configuração.
 
@@ -19,8 +19,8 @@ O painel avisa se faltar alguma permissão do bot em algum desses canais. Cada s
 ```
 /movie title: o exorcista   [year: 1973]
 ```
-1. O bot pesquisa e mostra os resultados com **capa, título, título original e ano**, 5 por página, cada um com o botão **✅ Escolher**
-2. Ao escolher, aparece uma **prévia** (gênero, direção, elenco, duração, classificação, nota do IMDb e sinopse) com o botão **📌 Publicar no fórum**
+1. O bot pesquisa e mostra os resultados com **capa, título, título original e ano**, 5 por página, cada um com o botão **Escolher**
+2. Ao escolher, aparece uma **prévia** (gênero, direção, elenco, duração, classificação, nota do IMDb e sinopse) com o botão **Publicar no fórum**
 3. O bot cria o tópico no fórum seguindo o modelo, aplica as **tags de gênero**, anuncia no chat de filmes e registra tudo no log
 
 As respostas da busca são *efêmeras*: só quem usou o comando vê e clica nelas.

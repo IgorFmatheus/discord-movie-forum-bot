@@ -50,7 +50,7 @@ export class MovieCommand extends SlashCommand {
     const settings = await this.deps.settings.get(interaction.guildId);
     if (!settings.forumChannelId) {
       return interaction.reply({
-        content: '⚙️ O fórum de filmes ainda não foi definido. Um administrador precisa usar `/setup`.',
+        content: 'O fórum de filmes ainda não foi definido. Um administrador precisa usar `/setup`.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -150,7 +150,7 @@ export class MovieCommand extends SlashCommand {
     }
 
     await this.deps.logger.log(session.guildId, {
-      title: `${existing ? '♻️ Filme publicado novamente' : '📌 Filme publicado'}: ${ForumPublisher.displayTitle(movie)}`,
+      title: `${existing ? 'Filme publicado novamente' : 'Filme publicado'}: ${ForumPublisher.displayTitle(movie)}`,
       description: [
         `**Por:** <@${author.id}>`,
         `**Tópico:** ${thread.url}`,
