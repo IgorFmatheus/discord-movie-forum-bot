@@ -1,0 +1,54 @@
+import 'dotenv/config';
+
+/** Process configuration, read from environment variables (.env). */
+export class AppConfig {
+  private constructor(
+    readonly token: string,
+    readonly clientId: string,
+    readonly devGuildId: string | null,
+    readonly tmdbApiKey: string | null,
+    readonly omdbApiKey: string | null,
+  ) {}
+
+  /** Full configuration, to run the bot. */
+  static fromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
+    const config = new AppConfig(
+      AppConfig.required(env, 'DISCORD_TOKEN'),
+      AppConfig.required(env, 'DISCORD_CLIENT_ID'),
+      AppConfig.optional(env, 'DISCORD_GUILD_ID'),
+      AppConfig.optional(env, 'TMDB_API_KEY'),
+      AppConfig.optional(env, 'OMDB_API_KEY'),
+    );
+    if (!config.tmdbApiKey && !config.omdbApiKey) {
+      throw new Error('Set TMDB_API_KEY and/or OMDB_API_KEY in .env (see .env.example).');
+    }
+    return config;
+  }
+
+  /** Only what is needed to register the commands. */
+  static forDeploy(env: NodeJS.ProcessEnv = process.env): Pick<AppConfig, 'token' | 'clientId' | 'devGuildId'> {
+    return {
+      token: AppConfig.required(env, 'DISCORD_TOKEN'),
+      clientId: AppConfig.required(env, 'DISCORD_CLIENT_ID'),
+      devGuildId: AppConfig.optional(env, 'DISCORD_GUILD_ID'),
+    };
+  }
+
+  /** Warnings about features limited by the current configuration. */
+  get warnings(): string[] {
+    const list: string[] = [];
+    if (!this.tmdbApiKey) list.push('TMDB_API_KEY not set: search will only work with English titles.');
+    if (!this.omdbApiKey) list.push('OMDB_API_KEY not set: posts will not include IMDb ratings.');
+    return list;
+  }
+
+  private static optional(env: NodeJS.ProcessEnv, name: string): string | null {
+    return env[name]?.trim() || null;
+  }
+
+  private static required(env: NodeJS.ProcessEnv, name: string): string {
+    const value = AppConfig.optional(env, name);
+    if (!value) throw new Error(`Environment variable ${name} is not set (see .env.example).`);
+    return value;
+  }
+}

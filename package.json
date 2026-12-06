@@ -1,13 +1,16 @@
 {
   "name": "cine-bot",
-  "version": "1.0.0",
-  "description": "Bot de Discord que pesquisa filmes no IMDb (via OMDb) e cria posts em um canal de fórum seguindo um modelo.",
+  "version": "2.0.0",
+  "description": "Bot de Discord que pesquisa filmes no IMDb e cria posts em um canal de fórum seguindo um modelo.",
   "type": "module",
-  "main": "src/index.js",
+  "main": "dist/index.js",
   "scripts": {
-    "start": "node src/index.js",
-    "deploy": "node src/deploy-commands.js",
-    "test": "node --test"
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "deploy": "tsx src/deploy-commands.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test \"test/**/*.test.ts\""
   },
   "engines": {
     "node": ">=20"
@@ -16,5 +19,10 @@
   "dependencies": {
     "discord.js": "^14.28.1",
     "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
   }
 }
