@@ -1,49 +1,62 @@
 # 🎬 cine-bot
 
-Bot de Discord que pesquisa filmes no **IMDb** e cria posts em um **canal de fórum** seguindo um modelo predefinido.
+Bot de Discord que pesquisa filmes no **IMDb**, deixa o usuário escolher o filme certo (com capa, título e ano) e cria o tópico no **fórum de filmes** seguindo um modelo predefinido.
 
-- `/filme buscar titulo:<texto> [ano]`: pesquisa no IMDb, mostra os resultados num menu e uma prévia com o botão **Publicar no fórum**
-- `/filme postar filme:<título | ID | link do IMDb> [forcar]`: cria o post direto (com autocomplete enquanto você digita)
-- Aplica as **tags do fórum** de acordo com o gênero do filme (ex.: tag `Terror` para filmes *Horror*)
-- Evita **tópicos duplicados** (registro em `data/posts.json`). Use `forcar` para postar mesmo assim
-- O texto do post vem de um **modelo editável** em [`templates/`](templates)
+## Como funciona
 
-## Como o bot obtém os dados do IMDb
+### 1. Configuração (administradores)
+Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **⚙️ Configurar canais**. O mesmo painel abre com **`/configurar`**. Nele, o administrador escolhe três canais clicando nos menus:
 
-O IMDb não tem uma API pública gratuita. As opções mais comuns são:
+| Canal | Para quê |
+|---|---|
+| 📚 **Fórum de filmes** *(obrigatório)* | Onde os tópicos dos filmes são criados |
+| 🎬 **Chat de filmes** | Onde o bot anuncia cada filme novo, com um link para o tópico |
+| 🛡️ **Log dos administradores** | Registro de quem publicou o quê, mudanças na configuração e erros |
 
-| Opção | Prós | Contras |
+O painel avisa se faltar alguma permissão do bot em algum desses canais. Cada servidor tem a sua própria configuração.
+
+### 2. Publicando um filme
+```
+/filme titulo: o exorcista   [ano: 1973]
+```
+1. O bot pesquisa e mostra os resultados com **capa, título, título original e ano**, 5 por página, cada um com o botão **✅ Escolher**
+2. Ao escolher, aparece uma **prévia** (gênero, direção, elenco, duração, classificação, nota do IMDb e sinopse) com o botão **📌 Publicar no fórum**
+3. O bot cria o tópico no fórum seguindo o modelo, aplica as **tags de gênero**, anuncia no chat de filmes e registra tudo no log
+
+As respostas da busca são *efêmeras*: só quem usou o comando vê e clica nelas.
+
+Se o filme já tiver um tópico, o bot mostra o link em vez de duplicar. Quem tem a permissão **Gerenciar tópicos** pode publicar mesmo assim.
+
+## Fontes de dados
+
+O IMDb não tem uma API pública gratuita, e copiar dados do site viola os termos de uso deles. Por isso o bot combina duas APIs gratuitas:
+
+| API | Usada para | Por quê |
 |---|---|---|
-| **[OMDb API](https://www.omdbapi.com/)** ✅ *(usada aqui)* | Dados do IMDb (nota, votos, ID `tt…`), chave gratuita, 1.000 req/dia | Sinopse só em inglês |
-| [TMDB API](https://developer.themoviedb.org/) | Gratuita, textos em **pt-BR**, traz o ID do IMDb | Nota é do TMDB, não do IMDb |
-| [IMDb Datasets](https://developer.imdb.com/non-commercial-datasets/) | Oficial, arquivos TSV completos | Sem sinopse/pôster; precisa importar num banco |
-| Scraping do site | — | Viola os termos de uso do IMDb e quebra com facilidade |
+| **[TMDB](https://www.themoviedb.org/settings/api)** | Busca, capas, elenco, sinopse em pt-BR, classificação indicativa do Brasil | Aceita títulos em **português** ("O Exorcista") e informa o **ID do IMDb** de cada filme |
+| **[OMDb](https://www.omdbapi.com/apikey.aspx)** | Dados do **IMDb**: nota, votos, Metacritic, Rotten Tomatoes, prêmios | Consulta direta pelo ID do IMDb |
 
-A integração fica isolada em `src/services/omdb.js`. Para trocar de fonte (TMDB, por exemplo), basta outra classe com os métodos `search`, `getById` e `resolve` que devolva o mesmo formato de objeto.
+O ideal é configurar as duas. Só com a OMDb a busca funciona apenas com títulos em inglês. Só com o TMDB os posts saem sem a nota do IMDb.
 
-## Configuração
+## Instalação
 
 ### 1. Criar o bot no Discord
 1. Em <https://discord.com/developers/applications>, crie uma aplicação, vá em **Bot** e copie o token
 2. Em **OAuth2 > URL Generator**, marque os escopos `bot` e `applications.commands` e as permissões:
-   - View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History
+   View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History
 3. Abra a URL gerada para adicionar o bot ao servidor
-4. No Discord, ative o **Modo desenvolvedor** (Configurações > Avançado) e copie com o botão direito o ID do servidor e o ID do canal de fórum
 
-### 2. Chave da OMDb
-Peça uma chave gratuita em <https://www.omdbapi.com/apikey.aspx> (ela chega por e-mail e precisa ser ativada).
-
-### 3. Rodar
+### 2. Rodar
 Requer Node.js 20 ou mais recente.
 
 ```bash
-cp .env.example .env      # preencha os valores
+cp .env.example .env      # preencha o token, o ID da aplicação e as chaves do TMDB e da OMDb
 npm install
-npm run deploy            # registra os slash commands (rode de novo se mudar os comandos)
+npm run deploy            # registra os comandos (rode de novo se mudar os comandos)
 npm start
 ```
 
-Por padrão, só quem tem a permissão **Gerenciar tópicos** vê o comando `/filme`. Para mudar isso, vá em *Configurações do servidor > Integrações > cine-bot*.
+> Durante o desenvolvimento, preencha `DISCORD_GUILD_ID` para os comandos aparecerem na hora no seu servidor de testes. Sem ele, os comandos valem para todos os servidores, mas podem levar até 1h para aparecer.
 
 ## Personalizando o modelo do post
 
@@ -52,35 +65,43 @@ Por padrão, só quem tem a permissão **Gerenciar tópicos** vê o comando `/fi
 | `templates/title.txt` | Título do tópico (máx. 100 caracteres) |
 | `templates/post.md` | Primeira mensagem do tópico (Markdown do Discord, máx. 2000 caracteres) |
 
-Use `{{campo}}` para inserir dados. Se **todos** os campos de uma linha estiverem vazios ou `N/A`, a linha some do post. Se o texto passar de 2000 caracteres, a sinopse é encurtada.
+Use `{{campo}}` para inserir dados. Se **todos** os campos de uma linha estiverem vazios, a linha some do post. Se o texto passar de 2000 caracteres, a sinopse é encurtada.
 
 Campos disponíveis:
 
-`title`, `year`, `plot`, `genres`, `director`, `writer`, `actors`, `runtime`, `rated`, `released`, `country`, `language`, `awards`, `imdbRating`, `imdbVotes`, `imdbUrl`, `imdbId`, `metascore`, `rottenTomatoes`, `boxOffice`, `poster`
+`title`, `originalTitle`, `tagline`, `year`, `released`, `plot`, `genres`, `director`, `writer`, `actors`, `runtime`, `rated`, `country`, `language`, `awards`, `imdbRating`, `imdbVotes`, `imdbUrl`, `imdbId`, `metascore`, `rottenTomatoes`, `boxOffice`, `tmdbRating`, `tmdbUrl`, `poster`
 
 O pôster vai num embed logo abaixo do texto.
 
 ### Tags por gênero
-Crie no fórum tags com o nome dos gêneros em português (`Ação`, `Comédia`, `Terror`, `Ficção Científica`...). O bot aplica até 5 tags que correspondam ao gênero, sem diferenciar acentos nem maiúsculas. A tradução fica em `GENRES_PT`, dentro de `src/services/omdb.js`. Se o fórum exigir tag e nenhuma corresponder, o bot usa a tag `Filme` (ou, se ela não existir, a primeira tag).
+Crie no fórum tags com o nome dos gêneros (`Ação`, `Comédia`, `Terror`, `Ficção científica`...). O bot aplica até 5 tags que correspondam ao gênero, sem diferenciar acentos nem maiúsculas. Se o fórum exigir tag e nenhuma corresponder, o bot usa a tag `Filme` (ou, se ela não existir, a primeira tag).
 
 ## Estrutura
 
 ```
 src/
-  index.js              # cliente do Discord e roteamento das interações
-  deploy-commands.js    # registra os slash commands
-  config.js             # leitura do .env
-  commands/filme.js     # /filme buscar | postar, menu, botões e autocomplete
-  services/omdb.js      # cliente da OMDb (dados do IMDb)
-  services/forum.js     # criação de tópicos, tags e embed
-  services/template.js  # renderização do modelo
-  services/store.js     # registro de posts (anti-duplicata)
-templates/              # modelos do post
-test/                   # testes (npm test)
+  index.js               # cliente do Discord, roteamento das interações, boas-vindas
+  deploy-commands.js     # registra os slash commands
+  config.js              # leitura do .env
+  commands/
+    filme.js             # /filme: busca, escolha, prévia e publicação
+    configurar.js        # /configurar: painel de canais e mensagem de boas-vindas
+  ui/views.js            # telas da busca (capas e botões, Components V2)
+  services/
+    tmdb.js              # busca em português, capas, detalhes
+    omdb.js              # notas e dados do IMDb
+    movies.js            # junta TMDB e OMDb
+    forum.js             # criação do tópico, tags e anúncio
+    logger.js            # chat de log dos administradores
+    template.js          # renderização do modelo
+    store.js             # configuração por servidor e registro de posts (JSON em data/)
+    sessions.js          # estado das buscas em andamento
+templates/               # modelos do post
+test/                    # testes (npm test)
 ```
 
 ## Hospedagem
-O bot precisa ficar rodando o tempo todo. Algumas opções: um VPS com `pm2` ou `systemd`, Railway, Fly.io ou um Raspberry Pi. Se a hospedagem tiver disco efêmero, monte um volume em `data/` para não perder o registro de duplicatas.
+O bot precisa ficar rodando o tempo todo. Algumas opções: um VPS com `pm2` ou `systemd`, Railway, Fly.io ou um Raspberry Pi. A configuração dos servidores e o registro de posts ficam em `data/`. Se a hospedagem tiver disco efêmero, monte um volume nessa pasta (ou aponte `DATA_DIR` para ele).
 
 ## Publicar no GitHub
 ```bash

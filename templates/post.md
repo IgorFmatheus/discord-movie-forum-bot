@@ -1,15 +1,17 @@
 ## 🎬 {{title}} ({{year}})
+*{{originalTitle}}*
+> {{tagline}}
 
-> {{plot}}
+{{plot}}
 
 **🎭 Gênero:** {{genres}}
 **🎬 Direção:** {{director}}
 **✍️ Roteiro:** {{writer}}
 **⭐ Elenco:** {{actors}}
 **⏱️ Duração:** {{runtime}}
+**📅 Lançamento:** {{released}}
 **🔞 Classificação:** {{rated}}
 **🌍 País:** {{country}}
-**🗣️ Idioma:** {{language}}
 **🏆 Prêmios:** {{awards}}
 
 **📊 Notas**

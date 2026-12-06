@@ -49,10 +49,13 @@ export class OmdbClient {
     if (year) params.y = String(year);
     const body = await this.#request(params);
     return (body?.Search ?? []).map((m) => ({
-      imdbId: m.imdbID,
+      source: 'omdb',
+      id: m.imdbID,
       title: m.Title,
+      originalTitle: null,
       year: m.Year,
       poster: m.Poster !== 'N/A' ? m.Poster : null,
+      overview: null,
     }));
   }
 
@@ -63,14 +66,6 @@ export class OmdbClient {
     const movie = body ? this.#normalize(body) : null;
     if (movie) this.cache.set(imdbId, movie);
     return movie;
-  }
-
-  /** Aceita ID/URL do IMDb ou um título; retorna o filme mais provável. */
-  async resolve(input) {
-    const id = extractImdbId(input);
-    if (id) return this.getById(id);
-    const exact = await this.#request({ t: input.trim(), type: 'movie', plot: 'full' });
-    return exact ? this.#normalize(exact) : null;
   }
 
   #normalize(m) {

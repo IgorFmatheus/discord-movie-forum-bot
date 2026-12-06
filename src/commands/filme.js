@@ -1,167 +1,132 @@
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  PermissionFlagsBits,
-  SlashCommandBuilder,
-  StringSelectMenuBuilder,
-} from 'discord.js';
-import { buildMovieEmbed, createMoviePost, findExistingThread, getForumChannel } from '../services/forum.js';
-import { truncate } from '../services/template.js';
+import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { announceMovie, createMoviePost, findExistingThread, getForumChannel } from '../services/forum.js';
+import { LogLevel } from '../services/logger.js';
+import { pageCount, previewView, publishedView, resultsView, textView } from '../ui/views.js';
+
+export const componentPrefix = 'filme';
 
 export const data = new SlashCommandBuilder()
   .setName('filme')
-  .setDescription('Pesquisa filmes no IMDb e cria posts no fórum')
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageThreads)
-  .addSubcommand((sub) =>
-    sub
-      .setName('buscar')
-      .setDescription('Pesquisa um filme no IMDb e mostra uma prévia do post')
-      .addStringOption((o) => o.setName('titulo').setDescription('Título do filme').setRequired(true))
-      .addIntegerOption((o) => o.setName('ano').setDescription('Ano de lançamento').setMinValue(1880).setMaxValue(2100)),
+  .setDescription('Pesquisa um filme no IMDb e cria o post no fórum de filmes')
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((o) =>
+    o.setName('titulo').setDescription('Título do filme (ex.: O Exorcista)').setRequired(true).setMaxLength(100),
   )
-  .addSubcommand((sub) =>
-    sub
-      .setName('postar')
-      .setDescription('Cria o post de um filme no fórum')
-      .addStringOption((o) =>
-        o.setName('filme').setDescription('Título, ID ou link do IMDb').setRequired(true).setAutocomplete(true),
-      )
-      .addBooleanOption((o) => o.setName('forcar').setDescription('Postar mesmo que o filme já tenha um tópico')),
+  .addIntegerOption((o) =>
+    o.setName('ano').setDescription('Ano de lançamento, para refinar a busca').setMinValue(1880).setMaxValue(2100),
   );
 
-const SELECT_ID = 'filme:select';
-const POST_PREFIX = 'filme:post:';
-
-// ---- Slash command ---------------------------------------------------------
+/** Moderadores podem publicar de novo um filme que já tem tópico. */
+const canForce = (interaction) => interaction.memberPermissions?.has(PermissionFlagsBits.ManageThreads) ?? false;
 
 export async function execute(interaction, ctx) {
-  const sub = interaction.options.getSubcommand();
-  if (sub === 'buscar') return search(interaction, ctx);
-  if (sub === 'postar') return post(interaction, ctx);
-}
-
-async function search(interaction, { omdb }) {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const query = interaction.options.getString('titulo', true);
-  const year = interaction.options.getInteger('ano') ?? undefined;
-
-  const results = await omdb.search(query, { year });
-  if (results.length === 0) {
-    return interaction.editReply(`Nenhum filme encontrado para **${query}**.`);
+  const config = await ctx.guildConfig.get(interaction.guildId);
+  if (!config.forumChannelId) {
+    return interaction.reply({
+      content: '⚙️ O fórum de filmes ainda não foi definido. Um administrador precisa usar `/configurar`.',
+      flags: MessageFlags.Ephemeral,
+    });
   }
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(SELECT_ID)
-    .setPlaceholder('Escolha o filme para ver a prévia')
-    .addOptions(
-      results.slice(0, 25).map((m) => ({
-        label: truncate(m.title, 100),
-        description: `${m.year} · ${m.imdbId}`,
-        value: m.imdbId,
-      })),
-    );
-
-  return interaction.editReply({
-    content: `Encontrei **${results.length}** resultado(s) para **${query}**:`,
-    components: [new ActionRowBuilder().addComponents(menu)],
-  });
-}
-
-async function post(interaction, ctx) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const input = interaction.options.getString('filme', true);
-  const force = interaction.options.getBoolean('forcar') ?? false;
+  const query = interaction.options.getString('titulo', true).trim();
+  const year = interaction.options.getInteger('ano') ?? undefined;
 
-  const movie = await ctx.omdb.resolve(input);
-  if (!movie) return interaction.editReply(`Não encontrei nenhum filme para **${input}**.`);
+  const results = await ctx.movies.search(query, { year });
+  if (results.length === 0) {
+    const hint = ctx.movies.searchSource === 'omdb' ? ' Use o título em inglês.' : '';
+    return interaction.editReply(
+      `Nenhum filme encontrado para **${query}**${year ? ` (${year})` : ''}.${hint} Tente outro título ou sem o ano.`,
+    );
+  }
 
-  return publish(interaction, ctx, movie, force);
-}
-
-// ---- Componentes (menu de seleção e botão) ---------------------------------
-
-export function handlesComponent(customId) {
-  return customId === SELECT_ID || customId.startsWith(POST_PREFIX);
+  const session = ctx.sessions.create({ userId: interaction.user.id, guildId: interaction.guildId, query, results, page: 0 });
+  if (results.length === 1) return showPreview(interaction, ctx, session, 0);
+  return interaction.editReply(resultsView(session));
 }
 
 export async function handleComponent(interaction, ctx) {
-  if (interaction.isStringSelectMenu() && interaction.customId === SELECT_ID) {
-    await interaction.deferUpdate();
-    const movie = await ctx.omdb.getById(interaction.values[0]);
-    if (!movie) return interaction.editReply({ content: 'Filme não encontrado.', components: [] });
-    return showPreview(interaction, movie);
+  const [, action, sessionId, arg] = interaction.customId.split(':');
+  const session = ctx.sessions.get(sessionId);
+  if (!session) {
+    return interaction.update({ ...textView('⌛ Esta busca expirou. Use `/filme` novamente.') });
   }
 
-  if (interaction.isButton() && interaction.customId.startsWith(POST_PREFIX)) {
-    const [imdbId, flag] = interaction.customId.slice(POST_PREFIX.length).split(':');
-    await interaction.deferUpdate();
-    const movie = await ctx.omdb.getById(imdbId);
-    if (!movie) return interaction.editReply({ content: 'Filme não encontrado.', components: [], embeds: [] });
-    return publish(interaction, ctx, movie, flag === 'force');
+  switch (action) {
+    case 'page':
+      session.page = Math.min(Math.max(Number(arg), 0), pageCount(session) - 1);
+      return interaction.update(resultsView(session));
+    case 'back':
+      return interaction.update(resultsView(session));
+    case 'cancel':
+      ctx.sessions.delete(sessionId);
+      return interaction.update(textView('Busca cancelada.'));
+    case 'pick':
+      await interaction.deferUpdate();
+      return showPreview(interaction, ctx, session, Number(arg));
+    case 'publish':
+    case 'force':
+      await interaction.deferUpdate();
+      return publish(interaction, ctx, session, action === 'force');
   }
 }
 
-async function showPreview(interaction, movie) {
-  const embed = buildMovieEmbed(movie)
-    .setDescription(truncate(movie.plot ?? '', 1000))
-    .addFields(
-      { name: 'Gênero', value: movie.genres || '—', inline: true },
-      { name: 'Direção', value: movie.director || '—', inline: true },
-      { name: 'IMDb', value: `⭐ ${movie.imdbRating}/10`, inline: true },
-    );
+async function showPreview(interaction, ctx, session, index) {
+  const result = session.results[index];
+  const movie = result && (await ctx.movies.getDetails(result));
+  if (!movie) return interaction.editReply(textView('Não consegui carregar os detalhes deste filme. Tente outro.'));
+  session.movie = movie;
 
-  const button = new ButtonBuilder()
-    .setCustomId(`${POST_PREFIX}${movie.imdbId}`)
-    .setLabel('Publicar no fórum')
-    .setEmoji('📌')
-    .setStyle(ButtonStyle.Success);
-
-  return interaction.editReply({
-    content: 'Prévia do filme:',
-    embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(button)],
-  });
+  const { forumChannelId } = await ctx.guildConfig.get(session.guildId);
+  const forum = await getForumChannel(interaction.client, forumChannelId);
+  const existing = await findExistingThread(forum, ctx.posts, movie.key);
+  return interaction.editReply(previewView(session, movie, { existing, canForce: canForce(interaction) }));
 }
 
-async function publish(interaction, { config, store }, movie, force) {
+async function publish(interaction, ctx, session, force) {
+  const { movie } = session;
+  const config = await ctx.guildConfig.get(session.guildId);
   const forum = await getForumChannel(interaction.client, config.forumChannelId);
 
-  if (!force) {
-    const existing = await findExistingThread(forum, store, movie.imdbId);
-    if (existing) {
-      const again = new ButtonBuilder()
-        .setCustomId(`${POST_PREFIX}${movie.imdbId}:force`)
-        .setLabel('Postar mesmo assim')
-        .setStyle(ButtonStyle.Danger);
-      return interaction.editReply({
-        content: `**${movie.title}** já tem um tópico: ${existing.url}`,
-        embeds: [],
-        components: [new ActionRowBuilder().addComponents(again)],
+  const existing = await findExistingThread(forum, ctx.posts, movie.key);
+  if (existing && !(force && canForce(interaction))) {
+    return interaction.editReply(previewView(session, movie, { existing, canForce: canForce(interaction) }));
+  }
+
+  const author = interaction.user;
+  const thread = await createMoviePost({ forum, posts: ctx.posts, movie, author });
+  ctx.sessions.delete(session.id);
+
+  // Anúncio no chat de filmes (opcional): uma falha aqui não desfaz o post
+  const warnings = [];
+  if (config.movieChannelId) {
+    try {
+      const channel = await interaction.client.channels.fetch(config.movieChannelId);
+      await announceMovie(channel, { movie, thread, author });
+    } catch (err) {
+      warnings.push('Não consegui anunciar no chat de filmes. Verifique as permissões com `/configurar`.');
+      await ctx.logger.log(session.guildId, {
+        title: 'Falha ao anunciar no chat de filmes',
+        description: `${thread.url}\n\`${err.message}\``,
+        level: LogLevel.error,
       });
     }
   }
 
-  const thread = await createMoviePost({ forum, store, movie, author: interaction.user });
-  return interaction.editReply({
-    content: `✅ Post criado: ${thread.url}`,
-    embeds: [],
-    components: [],
+  await ctx.logger.log(session.guildId, {
+    title: `${existing ? '♻️ Filme publicado novamente' : '📌 Filme publicado'}: ${movie.title}${movie.year ? ` (${movie.year})` : ''}`,
+    description: [
+      `**Por:** <@${author.id}>`,
+      `**Tópico:** ${thread.url}`,
+      movie.imdbUrl && `**IMDb:** ${movie.imdbUrl}`,
+      `**Busca:** \`${session.query}\``,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    level: existing ? LogLevel.warn : LogLevel.success,
+    user: author,
+    thumbnail: movie.poster,
   });
-}
 
-// ---- Autocomplete ----------------------------------------------------------
-
-export async function autocomplete(interaction, { omdb }) {
-  const query = interaction.options.getFocused().trim();
-  if (query.length < 3) return interaction.respond([]);
-
-  const results = await omdb.search(query).catch(() => []);
-  return interaction.respond(
-    results.slice(0, 25).map((m) => ({
-      name: truncate(`${m.title} (${m.year})`, 100),
-      value: m.imdbId,
-    })),
-  );
+  return interaction.editReply(publishedView(movie, thread, warnings));
 }
