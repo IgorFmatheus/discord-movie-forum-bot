@@ -2,6 +2,7 @@
  * Entry point: wires the dependencies (composition root) and starts the bot.
  */
 import { MovieCommand } from './commands/MovieCommand.js';
+import { registerCommands } from './commands/registerCommands.js';
 import { SetupCommand } from './commands/SetupCommand.js';
 import { AppConfig } from './config/AppConfig.js';
 import { CineBot } from './core/CineBot.js';
@@ -41,6 +42,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     console.log('Shutting down...');
     void bot.stop().finally(() => process.exit(0));
   });
+}
+
+if (config.registerCommandsOnStart) {
+  console.log(await registerCommands({ token: config.token, clientId: config.clientId, guildId: config.devGuildId }));
 }
 
 await bot.start(config.token);

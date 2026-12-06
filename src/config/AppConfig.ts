@@ -8,6 +8,8 @@ export class AppConfig {
     readonly devGuildId: string | null,
     readonly tmdbApiKey: string | null,
     readonly omdbApiKey: string | null,
+    /** Registers the slash commands every time the bot starts (handy in Docker). */
+    readonly registerCommandsOnStart: boolean,
   ) {}
 
   /** Full configuration, to run the bot. */
@@ -18,6 +20,7 @@ export class AppConfig {
       AppConfig.optional(env, 'DISCORD_GUILD_ID'),
       AppConfig.optional(env, 'TMDB_API_KEY'),
       AppConfig.optional(env, 'OMDB_API_KEY'),
+      AppConfig.optional(env, 'REGISTER_COMMANDS_ON_START')?.toLowerCase() === 'true',
     );
     if (!config.tmdbApiKey && !config.omdbApiKey) {
       throw new Error('Set TMDB_API_KEY and/or OMDB_API_KEY in .env (see .env.example).');

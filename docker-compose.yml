@@ -1,0 +1,27 @@
+services:
+  cine-bot:
+    image: ghcr.io/igorfmatheus/cine-bot:${IMAGE_TAG:-latest}
+    container_name: cine-bot
+    restart: unless-stopped
+    init: true
+    read_only: true
+    environment:
+      NODE_ENV: production
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?DISCORD_TOKEN must be set}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?DISCORD_CLIENT_ID must be set}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
+      REGISTER_COMMANDS_ON_START: ${REGISTER_COMMANDS_ON_START:-true}
+      DATA_DIR: /app/data
+    volumes:
+      - cine-bot-data:/app/data
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cine-bot-data:

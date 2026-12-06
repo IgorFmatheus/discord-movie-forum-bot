@@ -136,11 +136,45 @@ test/                              # testes (node:test + tsx)
 - **Novo comando:** adicione a definição em `commands/definitions.ts`, crie uma classe que estende `SlashCommand` e registre-a com `bot.register(...)` em `src/index.ts`. Para tratar botões, defina `componentPrefix` e sobrescreva `handleComponent`.
 - **Trocar o armazenamento** (ex.: SQLite): os repositórios só dependem de `JsonStore`. Basta trocá-lo mantendo a interface dos repositórios.
 
-## Hospedagem
-O bot precisa ficar rodando o tempo todo. Algumas opções: um VPS com `pm2` ou `systemd`, Railway, Fly.io ou um Raspberry Pi. A configuração dos servidores e o registro de posts ficam em `data/`. Se a hospedagem tiver disco efêmero, monte um volume nessa pasta (ou aponte `DATA_DIR` para ele).
+## Hospedagem (Docker na VPS)
 
-## Publicar no GitHub
+A cada push na branch `main`, o GitHub Actions (`.github/workflows/publish.yml`) roda a checagem de tipos e os testes. Se tudo passar, ele gera a imagem Docker e publica no GitHub Container Registry:
+
+- `ghcr.io/igorfmatheus/cine-bot:latest`, sempre a versão mais nova
+- `ghcr.io/igorfmatheus/cine-bot:sha-<commit>`, uma tag fixa por commit, para voltar a uma versão anterior
+
+Pull requests rodam só os testes.
+
+### 1. Primeira publicação
 ```bash
-git remote add origin https://github.com/<seu-usuario>/cine-bot.git
+git remote add origin https://github.com/igorfmatheus/cine-bot.git
 git push -u origin main
+```
+Acompanhe na aba **Actions** do repositório. Depois da primeira execução, abra **Packages → cine-bot → Package settings** e confira se a visibilidade está como **Public**. Assim a VPS baixa a imagem sem precisar de login.
+
+### 2. Docker Manager da Hostinger
+1. Na VPS, abra **Docker Manager → Compose** e crie um projeto a partir do `docker-compose.yml` deste repositório. Dá para colar o conteúdo ou usar a URL do arquivo no GitHub.
+2. Preencha as variáveis de ambiente do projeto:
+
+| Variável | Obrigatória | Observação |
+|---|---|---|
+| `DISCORD_TOKEN` | sim | Token do bot |
+| `DISCORD_CLIENT_ID` | sim | Application ID |
+| `TMDB_API_KEY` | recomendada | Busca em português e capas |
+| `OMDB_API_KEY` | recomendada | Notas do IMDb |
+| `DISCORD_GUILD_ID` | não | Deixe vazio em produção para valer em todos os servidores |
+| `IMAGE_TAG` | não | Padrão `latest`. Use `sha-<commit>` para fixar uma versão |
+| `REGISTER_COMMANDS_ON_START` | não | Padrão `true`: registra `/movie` e `/setup` ao iniciar |
+
+3. Clique em **Deploy**. A configuração dos servidores e o registro de posts ficam no volume `cine-bot-data` e não se perdem entre atualizações.
+
+### 3. Atualizar
+Faça push na `main` e espere o Actions terminar. Depois, no Docker Manager, refaça o deploy do projeto, puxando a imagem nova. Se usar `IMAGE_TAG` fixo, troque o valor antes de refazer o deploy.
+
+O container não expõe portas: o bot só faz conexões de saída para o Discord, o TMDB e o OMDb.
+
+### Testar a imagem localmente
+```bash
+docker build -t cine-bot .
+docker run --rm --env-file .env -v cine-bot-data:/app/data cine-bot
 ```
