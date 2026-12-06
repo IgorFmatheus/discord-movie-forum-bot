@@ -20,6 +20,3 @@ Rotten Tomatoes: **{{rottenTomatoes}}**
 Metacritic: **{{metascore}}/100**
 
 {{imdbUrl}}
-
----
-Deixe sua nota e opinião sobre o filme abaixo!
