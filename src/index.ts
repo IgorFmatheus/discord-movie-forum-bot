@@ -6,6 +6,7 @@ import { registerCommands } from './commands/registerCommands.js';
 import { SetupCommand } from './commands/SetupCommand.js';
 import { AppConfig } from './config/AppConfig.js';
 import { MovieForumBot } from './core/MovieForumBot.js';
+import { JsonStore } from './infra/JsonStore.js';
 import { GuildSettingsRepository } from './repositories/GuildSettingsRepository.js';
 import { PostRepository } from './repositories/PostRepository.js';
 import { ForumPublisher } from './services/ForumPublisher.js';
@@ -22,7 +23,7 @@ for (const warning of config.warnings) console.warn(`Warning: ${warning}`);
 
 const bot = new MovieForumBot();
 
-const settings = new GuildSettingsRepository();
+const settings = new GuildSettingsRepository(new JsonStore('guilds.json'), config.defaultLocale);
 const logger = new GuildLogger(bot.client, settings);
 const publisher = new ForumPublisher(bot.client, new PostRepository(), new TemplateRenderer());
 
@@ -32,6 +33,7 @@ const movies = new MovieService({ searchProvider: (tmdb ?? omdb)!, imdbProvider:
 
 bot
   .useLogger(logger)
+  .useLocale((guildId) => settings.getLocale(guildId))
   .register(
     new MovieCommand({ movies, settings, publisher, logger, sessions: new SessionManager<MovieSearchState>() }),
     new SetupCommand({ settings, logger }),

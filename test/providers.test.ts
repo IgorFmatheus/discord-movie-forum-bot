@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { messages } from '../src/i18n/index.js';
 import { MovieService } from '../src/services/MovieService.js';
 import { HttpError } from '../src/services/providers/HttpJsonClient.js';
 import { OmdbProvider } from '../src/services/providers/OmdbProvider.js';
@@ -7,7 +8,7 @@ import { TmdbProvider } from '../src/services/providers/TmdbProvider.js';
 import { exorcistOmdb, exorcistTmdb, fakeFetch } from './fixtures.js';
 
 test('TmdbProvider.toMovie maps fields in Portuguese', () => {
-  const m = new TmdbProvider('key').toMovie(exorcistTmdb);
+  const m = TmdbProvider.toMovie(exorcistTmdb);
   assert.equal(m.title, 'O Exorcista');
   assert.equal(m.originalTitle, 'The Exorcist');
   assert.equal(m.released, '26/12/1973');
@@ -90,4 +91,30 @@ test('MovieService still works when OMDb fails', async () => {
   const movie = await service.getDetails({ source: 'tmdb', id: '9552', title: '', originalTitle: null, year: '', poster: null, overview: null });
   assert.equal(movie?.title, 'O Exorcista');
   assert.equal(movie?.imdbRating, null);
+});
+
+test('TmdbProvider formats dates and age rating for English', () => {
+  const withUs = {
+    ...exorcistTmdb,
+    release_dates: { results: [...exorcistTmdb.release_dates!.results!, { iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] },
+  };
+  const m = TmdbProvider.toMovie(withUs, messages('en').format);
+  assert.equal(m.released, 'Dec 26, 1973');
+  assert.equal(m.rated, 'R');
+});
+
+test('TmdbProvider.search asks TMDB for the locale language and region', async () => {
+  const fetchImpl = fakeFetch({ results: [] });
+  await new TmdbProvider('key', { fetchImpl }).search('the exorcist', { locale: 'en' });
+  const url = fetchImpl.calls[0]!;
+  assert.equal(url.searchParams.get('language'), 'en-US');
+  assert.equal(url.searchParams.get('region'), 'US');
+});
+
+test('OmdbProvider keeps English genres for English and caches one request per movie', async () => {
+  const fetchImpl = fakeFetch({ ...exorcistOmdb, Genre: 'Horror, Sci-Fi' });
+  const omdb = new OmdbProvider('key', { fetchImpl });
+  assert.equal((await omdb.getDetails('tt0070047', { locale: 'en' }))?.genres, 'Horror, Sci-Fi');
+  assert.equal((await omdb.getDetails('tt0070047', { locale: 'pt-BR' }))?.genres, 'Terror, Ficção científica');
+  assert.equal(fetchImpl.calls.length, 1);
 });

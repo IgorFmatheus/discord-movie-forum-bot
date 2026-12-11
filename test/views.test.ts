@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChannelType } from 'discord.js';
 import { CustomId } from '../src/core/CustomId.js';
+import { messages } from '../src/i18n/index.js';
 import { ForumPublisher } from '../src/services/ForumPublisher.js';
 import { SessionManager } from '../src/services/SessionManager.js';
 import type { MovieSearchState } from '../src/types/session.js';
@@ -24,11 +25,14 @@ const toJson = (message: ComponentsV2Message): Json[] => message.components.map(
 const view = new MovieSearchView('movie');
 const sessions = new SessionManager<MovieSearchState>();
 const newSession = (count: number, page = 0) =>
-  sessions.create({ userId: 'u', guildId: 'g', query: 'o exorcista', results: makeResults(count), page });
+  sessions.create({ userId: 'u', guildId: 'g', locale: 'pt-BR', query: 'o exorcista', results: makeResults(count), page });
+
+const pt = messages('pt-BR');
+const en = messages('en');
 
 test('results: one pick button per movie, posters and pagination', () => {
   const session = newSession(12);
-  const json = toJson(view.results(session));
+  const json = toJson(view.results(session, pt));
   const text = JSON.stringify(json);
 
   assert.ok(countComponents(json) <= MAX_COMPONENTS, `exceeds ${MAX_COMPONENTS} components`);
@@ -42,7 +46,7 @@ test('results: one pick button per movie, posters and pagination', () => {
 });
 
 test('results: last page only shows the remaining items', () => {
-  const text = JSON.stringify(toJson(view.results(newSession(12, 2))));
+  const text = JSON.stringify(toJson(view.results(newSession(12, 2), pt)));
   assert.equal(text.match(/movie:pick:/g)?.length, 2);
 });
 
@@ -50,13 +54,13 @@ test('preview: publish button or duplicate warning', () => {
   const session = newSession(3);
   const movie = makeMovie();
 
-  assert.match(JSON.stringify(toJson(view.preview(session, movie))), new RegExp(`movie:publish:${session.id}`));
+  assert.match(JSON.stringify(toJson(view.preview(session, movie, pt))), new RegExp(`movie:publish:${session.id}`));
 
-  const dup = JSON.stringify(toJson(view.preview(session, movie, { existingUrl: 'https://discord.com/channels/1/2' })));
+  const dup = JSON.stringify(toJson(view.preview(session, movie, pt, { existingUrl: 'https://discord.com/channels/1/2' })));
   assert.doesNotMatch(dup, /movie:publish|movie:force/);
   assert.match(dup, /Ver tópico/);
 
-  const forced = JSON.stringify(toJson(view.preview(session, movie, { existingUrl: 'https://discord.com/channels/1/2', canForce: true })));
+  const forced = JSON.stringify(toJson(view.preview(session, movie, pt, { existingUrl: 'https://discord.com/channels/1/2', canForce: true })));
   assert.match(forced, /movie:force/);
 });
 
@@ -85,4 +89,16 @@ test('pickTags matches genres to tags ignoring accents and case', () => {
 
 test('forum slot only accepts forum channels', () => {
   assert.deepEqual(CHANNEL_SLOTS.find((s) => s.id === 'forum')?.channelTypes, [ChannelType.GuildForum]);
+});
+
+test('views follow the language: English labels and buttons', () => {
+  const session = newSession(3);
+  const results = JSON.stringify(toJson(view.results(session, en)));
+  assert.match(results, /Results for/);
+  assert.match(results, /"label":"Pick"/);
+
+  const preview = JSON.stringify(toJson(view.preview(session, makeMovie(), en)));
+  assert.match(preview, /\*\*Director:\*\*/);
+  assert.match(preview, /Publish to the forum/);
+  assert.doesNotMatch(preview, /Direção|Publicar/);
 });

@@ -5,6 +5,7 @@ import {
   type MessageComponentInteraction,
 } from 'discord.js';
 import type { CustomId } from '../core/CustomId.js';
+import { messages } from '../i18n/index.js';
 import type { GuildSettingsRepository } from '../repositories/GuildSettingsRepository.js';
 import { AccessPolicy } from '../services/AccessPolicy.js';
 import { ForumPublisher } from '../services/ForumPublisher.js';
@@ -32,6 +33,7 @@ export interface MovieCommandDeps {
 /**
  * /movie title:<text> [year]
  * Search → list with posters and a "pick" button → preview → publish to the forum.
+ * Everything (texts, movie data, post template) follows the guild's language.
  */
 export class MovieCommand extends SlashCommand {
   readonly definition = movieCommandDefinition;
@@ -49,58 +51,60 @@ export class MovieCommand extends SlashCommand {
 
   async execute(interaction: ChatInputCommandInteraction<'cached'>): Promise<unknown> {
     const settings = await this.deps.settings.get(interaction.guildId);
+    const locale = this.deps.settings.localeOf(settings);
+    const t = messages(locale);
+
     if (!AccessPolicy.canUseBot(settings, interaction.member)) {
       return interaction.reply({
-        content: `Você precisa do cargo <@&${settings.allowedRoleId}> para usar este comando.`,
+        content: t.access.roleRequired(`<@&${settings.allowedRoleId}>`),
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
       });
     }
     if (!settings.forumChannelId) {
-      return interaction.reply({
-        content: 'O fórum de filmes ainda não foi definido. Um administrador precisa usar `/setup`.',
-        flags: MessageFlags.Ephemeral,
-      });
+      return interaction.reply({ content: t.movie.forumNotSet, flags: MessageFlags.Ephemeral });
     }
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const query = interaction.options.getString('title', true).trim();
     const year = interaction.options.getInteger('year') ?? undefined;
 
-    const results = await this.deps.movies.search(query, { year });
+    const results = await this.deps.movies.search(query, { year, locale });
     if (results.length === 0) {
-      const hint = this.deps.movies.supportsLocalizedSearch ? '' : ' Use o título em inglês.';
-      return interaction.editReply(
-        `Nenhum filme encontrado para **${query}**${year ? ` (${year})` : ''}.${hint} Tente outro título ou sem o ano.`,
-      );
+      return interaction.editReply(t.movie.noResults(query, year, !this.deps.movies.supportsLocalizedSearch));
     }
 
     const session = this.deps.sessions.create({
       userId: interaction.user.id,
       guildId: interaction.guildId,
+      locale,
       query,
       results,
       page: 0,
     });
     if (results.length === 1) return this.showPreview(interaction, session, 0);
-    return interaction.editReply(this.view.results(session));
+    return interaction.editReply(this.view.results(session, t));
   }
 
   override async handleComponent(interaction: ComponentInteraction, id: CustomId): Promise<unknown> {
     const session = this.deps.sessions.get(id.arg(0));
-    if (!session) return interaction.update(UI.textMessage('⌛ Esta busca expirou. Use `/movie` novamente.'));
+    if (!session) {
+      const t = messages(await this.deps.settings.getLocale(interaction.guildId));
+      return interaction.update(UI.textMessage(t.movie.expired));
+    }
+    const t = messages(session.locale);
 
     switch (id.action as SearchAction) {
       case SearchAction.page: {
         const last = MovieSearchView.pageCount(session) - 1;
         session.page = Math.min(Math.max(Number(id.arg(1)) || 0, 0), last);
-        return interaction.update(this.view.results(session));
+        return interaction.update(this.view.results(session, t));
       }
       case SearchAction.back:
-        return interaction.update(this.view.results(session));
+        return interaction.update(this.view.results(session, t));
       case SearchAction.cancel:
         this.deps.sessions.delete(session.id);
-        return interaction.update(UI.textMessage('Busca cancelada.'));
+        return interaction.update(UI.textMessage(t.movie.cancelled));
       case SearchAction.pick:
         await interaction.deferUpdate();
         return this.showPreview(interaction, session, Number(id.arg(1)));
@@ -112,22 +116,24 @@ export class MovieCommand extends SlashCommand {
   }
 
   private async showPreview(interaction: AnyInteraction, session: SearchSession, index: number): Promise<unknown> {
+    const t = messages(session.locale);
     const result = session.results[index];
-    const movie = result ? await this.deps.movies.getDetails(result) : null;
-    if (!movie) return interaction.editReply(UI.textMessage('Não consegui carregar os detalhes deste filme. Tente outro.'));
+    const movie = result ? await this.deps.movies.getDetails(result, session.locale) : null;
+    if (!movie) return interaction.editReply(UI.textMessage(t.movie.detailsFailed));
     session.movie = movie;
 
     const { forumChannelId } = await this.deps.settings.get(session.guildId);
     const forum = await this.deps.publisher.getForum(forumChannelId);
     const existing = await this.deps.publisher.findExisting(forum, movie);
     return interaction.editReply(
-      this.view.preview(session, movie, { existingUrl: existing?.url, canForce: MovieCommand.canForce(interaction) }),
+      this.view.preview(session, movie, t, { existingUrl: existing?.url, canForce: MovieCommand.canForce(interaction) }),
     );
   }
 
   private async publish(interaction: ComponentInteraction, session: SearchSession, force: boolean): Promise<unknown> {
-    const { movie } = session;
-    if (!movie) return interaction.editReply(UI.textMessage('Escolha um filme primeiro.'));
+    const { movie, locale } = session;
+    const t = messages(locale);
+    if (!movie) return interaction.editReply(UI.textMessage(t.movie.pickFirst));
 
     const settings = await this.deps.settings.get(session.guildId);
     const forum = await this.deps.publisher.getForum(settings.forumChannelId);
@@ -135,22 +141,22 @@ export class MovieCommand extends SlashCommand {
 
     const existing = await this.deps.publisher.findExisting(forum, movie);
     if (existing && !(force && canForce)) {
-      return interaction.editReply(this.view.preview(session, movie, { existingUrl: existing.url, canForce }));
+      return interaction.editReply(this.view.preview(session, movie, t, { existingUrl: existing.url, canForce }));
     }
 
     const author = interaction.user;
-    const thread = await this.deps.publisher.publish(forum, movie, author);
+    const thread = await this.deps.publisher.publish(forum, movie, author, locale);
     this.deps.sessions.delete(session.id);
 
     // The announcement is optional: a failure here does not undo the post
     const warnings: string[] = [];
     if (settings.movieChannelId) {
       try {
-        await this.deps.publisher.announce(settings.movieChannelId, movie, thread, author);
+        await this.deps.publisher.announce(settings.movieChannelId, movie, thread, author, locale);
       } catch (err) {
-        warnings.push('Não consegui anunciar no chat de filmes. Verifique as permissões com `/setup`.');
+        warnings.push(t.movie.announceFailed);
         await this.deps.logger.log(session.guildId, {
-          title: 'Falha ao anunciar no chat de filmes',
+          title: t.movie.announceFailedLogTitle,
           description: `${thread.url}\n\`${(err as Error).message}\``,
           level: LogLevel.error,
         });
@@ -158,12 +164,12 @@ export class MovieCommand extends SlashCommand {
     }
 
     await this.deps.logger.log(session.guildId, {
-      title: `${existing ? 'Filme publicado novamente' : 'Filme publicado'}: ${ForumPublisher.displayTitle(movie)}`,
+      title: t.movie.publishedLogTitle(ForumPublisher.displayTitle(movie), !!existing),
       description: [
-        `**Por:** <@${author.id}>`,
-        `**Tópico:** ${thread.url}`,
+        `**${t.common.by}:** <@${author.id}>`,
+        `**${t.movie.logThread}:** ${thread.url}`,
         movie.imdbUrl ? `**IMDb:** ${movie.imdbUrl}` : null,
-        `**Busca:** \`${session.query}\``,
+        `**${t.movie.logSearch}:** \`${session.query}\``,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -172,6 +178,6 @@ export class MovieCommand extends SlashCommand {
       thumbnail: movie.poster,
     });
 
-    return interaction.editReply(this.view.published(movie, thread.url, warnings));
+    return interaction.editReply(this.view.published(movie, thread.url, t, warnings));
   }
 }

@@ -34,3 +34,11 @@ test('buildPost uses templates/ and only shortens the plot', async () => {
   assert.match(content, /\*The Exorcist\*/);
   assert.doesNotMatch(content, /Prêmios/);
 });
+
+test('buildPost uses the template of the locale', async () => {
+  const pt = await renderer.buildPost(makeMovie(), 'pt-BR');
+  const en = await renderer.buildPost(makeMovie(), 'en');
+  assert.match(pt.content, /\*\*Direção:\*\* William Friedkin/);
+  assert.match(en.content, /\*\*Director:\*\* William Friedkin/);
+  assert.match(en.content, /\(450,000 votes\)/);
+});

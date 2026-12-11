@@ -8,7 +8,7 @@
 
 A Discord bot that turns a movie forum into a catalog. Someone runs `/movie title: the exorcist`, picks the right movie from a list with posters, and the bot publishes a forum thread from a fixed template with IMDb ratings, cast, plot and genre tags.
 
-It runs in production on my friends' server as **Meepo-filmes**. Its Discord interface is in Brazilian Portuguese, and the code is in English.
+It runs in production on my friends' server as **Meepo-filmes**. Each server chooses whether the bot speaks **Brazilian Portuguese or English**. The code is in English.
 
 <!--
 Screenshots: save them in docs/screenshots/ and uncomment.
@@ -20,12 +20,13 @@ Screenshots: save them in docs/screenshots/ and uncomment.
 ## Features
 
 - **Visual search:** results show poster, title, original title and year, 5 per page, each with a one-click **Pick** button. They use Discord's Components V2.
-- **Searches in Portuguese:** "O Exorcista" finds *The Exorcist* (1973) and its remakes. You choose the right one.
+- **Searches in any language:** "O Exorcista" finds *The Exorcist* (1973) and its remakes. You choose the right one.
+- **Two languages, per server:** Portuguese (Brazil) or English, chosen in `/setup`. The language covers every message, the movie data (titles, plot, genres, release date, local age rating) and the post template. Slash command descriptions follow each user's Discord language.
 - **Preview before publishing:** genre, director, cast, runtime, age rating, IMDb rating and plot.
-- **Templated posts:** the thread title and body come from editable files in `templates/`. Lines whose fields are empty disappear on their own.
+- **Templated posts:** the thread title and body come from editable files in `templates/<language>/`. Lines whose fields are empty disappear on their own.
 - **Genre tags:** forum tags are matched to the movie's genres, ignoring accents and case.
 - **No duplicates:** if a movie already has a thread, the bot links to it. Moderators can publish it again anyway.
-- **Per-server setup with `/setup`:** select menus for the movie forum, the announcement channel, the admin log channel and the role allowed to use the bot. The panel warns when the bot is missing permissions.
+- **Per-server setup with `/setup`:** select menus for the movie forum, the announcement channel, the admin log channel, the role allowed to use the bot and the language. The panel warns when the bot is missing permissions.
 - **Admin log:** who published what, configuration changes and errors.
 
 ## Architecture & decisions
@@ -54,8 +55,9 @@ flowchart LR
 |---|---|---|
 | **JSON file store** (`JsonStore<T>`) for guild settings and published posts | The bot is a single instance with a few writes per day. There is nothing to run or migrate, and the data fits in a Docker volume. Writes go through a queue, so concurrent updates are not lost. | It does not support more than one process. To scale horizontally (sharding, several replicas), I would replace it with **Postgres**. The repositories are the only code that touches `JsonStore`, so the change stays contained. |
 | **In-memory search sessions** with a 15-minute TTL | A search is short-lived and personal, so keeping it in memory is the simplest option and needs no cleanup. | A restart drops searches in progress, and a second replica would not see the first one's sessions. With multiple instances, I would move the sessions to **Redis**, using its TTL. |
-| **TMDB for search + OMDb for IMDb data**, instead of scraping IMDb | IMDb has no free public API, and scraping breaks its terms of use. TMDB searches Portuguese titles and returns the IMDb ID, and OMDb uses that ID to fetch IMDb ratings. | Two API keys and two network calls per movie. OMDb failures are tolerated: the post is published without the rating. Each source sits behind a `MovieProvider` interface, so adding or replacing one touches a single class. |
+| **TMDB for search + OMDb for IMDb data**, instead of scraping IMDb | IMDb has no free public API, and scraping breaks its terms of use. TMDB searches titles in any language and returns the IMDb ID, and OMDb uses that ID to fetch IMDb ratings. | Two API keys and two network calls per movie. OMDb failures are tolerated: the post is published without the rating. Each source sits behind a `MovieProvider` interface, so adding or replacing one touches a single class. |
 | **Slash commands + buttons**, no message reading | The bot only needs the `Guilds` intent, with no privileged intents and no access to message content. | Every interaction must answer within Discord's 3-second window, so slow API calls defer the reply first. |
+| **Typed i18n catalog** (`src/i18n/`): one `Messages` object per language, plus templates per language | Every user-facing text is in a typed interface, so a missing translation fails the build (and a test compares the keys). The guild's language is resolved once per interaction and passed down. | Plain objects instead of an i18n library: no pluralization rules or ICU syntax. That is fine for two languages; with many languages or translators involved, I would move to a library such as i18next with JSON catalogs. |
 | **Access control in the bot** (an allowed role in `/setup`) | Bots cannot edit per-command permissions in *Server Settings → Integrations*: that API requires a human admin's OAuth token. | To also hide the command from other members, an admin must set the same role in the Integrations screen once. Admins with *Manage Server* always pass, so nobody can lock themselves out. |
 | **Templates as plain files** with `{{field}}` placeholders | Changing the post layout requires no code change or redeploy of logic. | It has no loops or conditionals beyond "drop the line if every field is empty". That is enough for one post format, but a real template engine would be needed for more. |
 | **Docker image on GHCR, published by GitHub Actions** | Every push to `main` is type-checked and tested, then shipped as an immutable `sha-` tag. The VPS only pulls images, so no toolchain is needed there. | Deploys are a manual "redeploy" in the Docker Manager. A webhook or Watchtower could automate them, at the cost of less control over when updates happen. |
@@ -103,6 +105,7 @@ npm run dev               # runs the TypeScript sources and restarts on save
 | Movie channel | Where each new movie is announced, with a link to its thread |
 | Admin log | Who published what, configuration changes and errors |
 | Allowed role | Who may use `/movie`. Unset means everyone. Admins always can |
+| Language | Português (Brasil) or English: messages, movie data and posts |
 
 **Publishing a movie:**
 ```
@@ -114,12 +117,14 @@ The flow is: search, pick, preview, publish. The search replies are ephemeral, s
 
 | File | Used for |
 |---|---|
-| `templates/title.txt` | Thread title (max. 100 characters) |
-| `templates/post.md` | First message of the thread (Discord Markdown, max. 2000 characters; the plot is shortened to fit) |
+| `templates/<language>/title.txt` | Thread title (max. 100 characters) |
+| `templates/<language>/post.md` | First message of the thread (Discord Markdown, max. 2000 characters; the plot is shortened to fit) |
+
+`<language>` is `pt-BR` or `en`, matching the language chosen in `/setup`.
 
 Available fields: `title`, `originalTitle`, `tagline`, `year`, `released`, `plot`, `genres`, `director`, `writer`, `actors`, `runtime`, `rated`, `country`, `language`, `awards`, `imdbRating`, `imdbVotes`, `imdbUrl`, `imdbId`, `metascore`, `rottenTomatoes`, `boxOffice`, `tmdbRating`, `tmdbUrl` and `poster`.
 
-**Genre tags:** create forum tags named after genres in Portuguese (`Ação`, `Comédia`, `Terror`…). The bot applies up to 5 matching tags. If the forum requires a tag and none matches, it uses `Filme`, or the first tag when `Filme` does not exist.
+**Genre tags:** create forum tags named after genres in the bot's language (`Ação`, `Terror`… or `Action`, `Horror`…). The bot applies up to 5 matching tags. If the forum requires a tag and none matches, it uses `Filme` or `Movie`, or the first tag when neither exists.
 
 ## Deployment (Docker)
 
@@ -139,11 +144,12 @@ I deploy it with the Hostinger VPS **Docker Manager**: create a Compose project 
 |---|---|---|
 | `DISCORD_TOKEN` | yes | Bot token |
 | `DISCORD_CLIENT_ID` | yes | Application ID |
-| `TMDB_API_KEY` | recommended | Portuguese search and posters |
+| `TMDB_API_KEY` | recommended | Search in any language and posters |
 | `OMDB_API_KEY` | recommended | IMDb ratings |
 | `DISCORD_GUILD_ID` | no | Leave empty in production |
 | `IMAGE_TAG` | no | Defaults to `latest`. Set `sha-<commit>` to pin a version |
 | `REGISTER_COMMANDS_ON_START` | no | Defaults to `true`: registers the slash commands on boot |
+| `DEFAULT_LOCALE` | no | `pt-BR` (default) or `en`: language of servers that have not chosen one in `/setup` |
 
 To update, push to `main`, wait for the workflow, then redeploy the project.
 
@@ -171,15 +177,16 @@ src/
     providers/              # HttpJsonClient base, TmdbProvider, OmdbProvider
     MovieService.ts         # combines the providers (search + IMDb enrichment)
     ForumPublisher.ts       # creates the thread, applies tags, announces
-    TemplateRenderer.ts     # renders templates/
+    TemplateRenderer.ts     # renders templates/<language>/
     AccessPolicy.ts         # who may use the bot
     GuildLogger.ts          # admin log channel
     SessionManager.ts       # in-memory multi-step interaction state
   repositories/             # GuildSettingsRepository, PostRepository
   infra/JsonStore.ts        # generic JSON file store
+  i18n/                     # Messages interface + pt-BR and en catalogs
   ui/                       # message layouts: MovieSearchView, SetupPanelView
   types/                    # Movie, SearchResult, MovieProvider, GuildSettings…
-templates/                  # post templates
+templates/                  # post templates, one folder per language
 test/                       # node:test + tsx
 ```
 

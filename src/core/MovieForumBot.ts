@@ -8,6 +8,7 @@ import {
   type RepliableInteraction,
 } from 'discord.js';
 import { isGuildJoinListener, type SlashCommand } from '../commands/SlashCommand.js';
+import { DEFAULT_LOCALE, messages, type Locale } from '../i18n/index.js';
 import { LogLevel, type GuildLogger } from '../services/GuildLogger.js';
 import { UI } from '../ui/components.js';
 import { CustomId } from './CustomId.js';
@@ -20,6 +21,7 @@ import { UserFacingError } from './errors.js';
 export class MovieForumBot {
   private readonly commands = new Map<string, SlashCommand>();
   private logger: GuildLogger | null = null;
+  private resolveLocale: (guildId: string) => Promise<Locale> = async () => DEFAULT_LOCALE;
 
   constructor(
     // Guilds intent only: the bot uses slash commands and never reads messages.
@@ -33,6 +35,12 @@ export class MovieForumBot {
 
   useLogger(logger: GuildLogger): this {
     this.logger = logger;
+    return this;
+  }
+
+  /** How to find a guild's language, for error messages. */
+  useLocale(resolve: (guildId: string) => Promise<Locale>): this {
+    this.resolveLocale = resolve;
     return this;
   }
 
@@ -76,12 +84,13 @@ export class MovieForumBot {
     const expected = err instanceof UserFacingError;
     if (!expected) console.error(err);
 
+    const t = messages(await this.resolveLocale(interaction.guildId).catch(() => DEFAULT_LOCALE));
     if (interaction.isRepliable()) {
-      await MovieForumBot.replyError(interaction, expected ? `${err.message}` : `Algo deu errado: ${err.message}`);
+      await MovieForumBot.replyError(interaction, expected ? err.describe(t) : t.common.somethingWentWrong(err.message));
     }
     if (!expected) {
       await this.logger?.log(interaction.guildId, {
-        title: 'Erro',
+        title: t.common.errorLogTitle,
         description: `\`${err.message}\``,
         level: LogLevel.error,
         user: interaction.user,

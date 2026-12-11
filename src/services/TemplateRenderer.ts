@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_LOCALE, type Locale } from '../i18n/index.js';
 import type { Movie } from '../types/movie.js';
 import { isBlank, truncate } from '../utils/text.js';
 
@@ -14,7 +15,7 @@ export interface ForumPostContent {
 }
 
 /**
- * Builds the post title and body from the templates in `templates/`.
+ * Builds the post title and body from the templates in `templates/<locale>/`.
  * Files are read on every post, so editing a template needs no restart.
  */
 export class TemplateRenderer {
@@ -47,8 +48,11 @@ export class TemplateRenderer {
     return output.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  async buildPost(movie: Movie): Promise<ForumPostContent> {
-    const [titleTemplate, bodyTemplate] = await Promise.all([this.load(this.titleFile), this.load(this.bodyFile)]);
+  async buildPost(movie: Movie, locale: Locale = DEFAULT_LOCALE): Promise<ForumPostContent> {
+    const [titleTemplate, bodyTemplate] = await Promise.all([
+      this.load(locale, this.titleFile),
+      this.load(locale, this.bodyFile),
+    ]);
     return {
       name: truncate(this.render(titleTemplate, movie), TemplateRenderer.MAX_THREAD_NAME_LENGTH),
       content: this.renderWithinLimit(bodyTemplate, movie),
@@ -67,7 +71,7 @@ export class TemplateRenderer {
     return truncate(content, max);
   }
 
-  private load(file: string): Promise<string> {
-    return readFile(path.join(this.templatesDir, file), 'utf8');
+  private load(locale: Locale, file: string): Promise<string> {
+    return readFile(path.join(this.templatesDir, locale, file), 'utf8');
   }
 }

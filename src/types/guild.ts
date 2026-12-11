@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/index.js';
+
 /** Settings configured per guild via /setup. */
 export interface GuildSettings {
   /** Forum where movie threads are created (required for /movie). */
@@ -8,6 +10,8 @@ export interface GuildSettings {
   logChannelId?: string;
   /** Role allowed to use /movie (members with Manage Server always can). Unset = everyone. */
   allowedRoleId?: string;
+  /** Language of the bot in this guild. Unset = DEFAULT_LOCALE. */
+  locale?: Locale;
 }
 
 export type GuildSettingKey = keyof GuildSettings;

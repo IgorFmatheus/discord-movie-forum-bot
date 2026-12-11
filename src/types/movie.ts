@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/index.js';
+
 /** Supported movie data sources. */
 export type MovieSourceName = 'tmdb' | 'omdb';
 
@@ -13,7 +15,12 @@ export interface SearchResult {
   readonly overview: string | null;
 }
 
-export interface SearchOptions {
+export interface DetailsOptions {
+  /** Language of titles, plot, genres, dates and age rating. Defaults to DEFAULT_LOCALE. */
+  readonly locale?: Locale | undefined;
+}
+
+export interface SearchOptions extends DetailsOptions {
   readonly year?: number | undefined;
 }
 
@@ -61,5 +68,5 @@ export interface Movie extends ImdbData {
 export interface MovieProvider {
   readonly name: MovieSourceName;
   search(query: string, options?: SearchOptions): Promise<SearchResult[]>;
-  getDetails(id: string): Promise<Movie | null>;
+  getDetails(id: string, options?: DetailsOptions): Promise<Movie | null>;
 }

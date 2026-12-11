@@ -7,6 +7,7 @@ import {
   type ButtonBuilder,
 } from 'discord.js';
 import { CustomId } from '../core/CustomId.js';
+import type { Messages } from '../i18n/index.js';
 import { IMDB_YELLOW, ForumPublisher } from '../services/ForumPublisher.js';
 import type { Session } from '../services/SessionManager.js';
 import type { Movie } from '../types/movie.js';
@@ -35,7 +36,8 @@ export interface PreviewOptions {
 
 /**
  * Movie search screens. Uses Discord "Components V2" to show the poster next
- * to the text and a "pick" button on each result.
+ * to the text and a "pick" button on each result. Texts come from `Messages`,
+ * in the guild's language.
  */
 export class MovieSearchView {
   static readonly PAGE_SIZE = 5;
@@ -47,7 +49,7 @@ export class MovieSearchView {
   }
 
   /** Paginated list: poster, title, original title, year and a pick button. */
-  results(session: Session<MovieSearchState>): ComponentsV2Message {
+  results(session: Session<MovieSearchState>, t: Messages): ComponentsV2Message {
     const { results, page, query } = session;
     const pages = MovieSearchView.pageCount(session);
     const start = page * MovieSearchView.PAGE_SIZE;
@@ -55,11 +57,7 @@ export class MovieSearchView {
     const container = new ContainerBuilder()
       .setAccentColor(IMDB_YELLOW)
       .addTextDisplayComponents(
-        UI.text(
-          `## Resultados para "${escapeMarkdown(query)}"\n` +
-            `${results.length} filme(s) encontrado(s) · página ${page + 1} de ${pages}\n` +
-            '-# Clique em **Escolher** no filme que você procura.',
-        ),
+        UI.text(`${t.search.header(escapeMarkdown(query), results.length, page + 1, pages)}\n-# ${t.search.hint}`),
       );
 
     results.slice(start, start + MovieSearchView.PAGE_SIZE).forEach((result, i) => {
@@ -68,66 +66,73 @@ export class MovieSearchView {
       if (result.overview) lines.push(`-# ${escapeMarkdown(truncate(result.overview, 150))}`);
 
       container.addSeparatorComponents(UI.separator());
-      this.addWithPoster(container, lines.join('\n'), result.poster, result.title);
+      this.addWithPoster(container, lines.join('\n'), result.poster, t.search.posterAlt(result.title));
       container.addActionRowComponents(
-        UI.row(UI.button(this.id(SearchAction.pick, session.id, start + i), 'Escolher', ButtonStyle.Primary)),
+        UI.row(UI.button(this.id(SearchAction.pick, session.id, start + i), t.search.pick, ButtonStyle.Primary)),
       );
     });
 
     const nav = UI.row(
-      UI.button(this.id(SearchAction.page, session.id, page - 1), 'Anterior', ButtonStyle.Secondary).setDisabled(page === 0),
-      UI.button(this.id(SearchAction.cancel, session.id), 'Cancelar'),
-      UI.button(this.id(SearchAction.page, session.id, page + 1), 'Próxima', ButtonStyle.Secondary).setDisabled(page >= pages - 1),
+      UI.button(this.id(SearchAction.page, session.id, page - 1), t.search.previous, ButtonStyle.Secondary).setDisabled(page === 0),
+      UI.button(this.id(SearchAction.cancel, session.id), t.common.cancel),
+      UI.button(this.id(SearchAction.page, session.id, page + 1), t.search.next, ButtonStyle.Secondary).setDisabled(page >= pages - 1),
     );
 
     return { flags: UI.V2, components: [container, nav] };
   }
 
   /** Preview of the chosen movie, with the publish button. */
-  preview(session: Session<MovieSearchState>, movie: Movie, { existingUrl = null, canForce = false }: PreviewOptions = {}): ComponentsV2Message {
+  preview(
+    session: Session<MovieSearchState>,
+    movie: Movie,
+    t: Messages,
+    { existingUrl = null, canForce = false }: PreviewOptions = {},
+  ): ComponentsV2Message {
     const head = [`## ${escapeMarkdown(ForumPublisher.displayTitle(movie))}`];
     if (movie.originalTitle) head.push(`*${escapeMarkdown(movie.originalTitle)}*`);
     if (movie.tagline) head.push(`> ${escapeMarkdown(movie.tagline)}`);
 
+    const labels = t.preview.fields;
+    const votes = movie.imdbVotes ? ` (${t.preview.votes(movie.imdbVotes)})` : '';
     const facts: [string, string | null][] = [
-      ['Gênero', movie.genres || null],
-      ['Direção', movie.director],
-      ['Elenco', movie.actors],
-      ['Duração', movie.runtime],
-      ['Classificação', movie.rated],
-      ['IMDb', movie.imdbRating ? `${movie.imdbRating}/10${movie.imdbVotes ? ` (${movie.imdbVotes} votos)` : ''}` : null],
+      [labels.genre, movie.genres || null],
+      [labels.director, movie.director],
+      [labels.cast, movie.actors],
+      [labels.runtime, movie.runtime],
+      [labels.rating, movie.rated],
+      [labels.imdb, movie.imdbRating ? `${movie.imdbRating}/10${votes}` : null],
     ];
     const factLines = facts.filter(([, v]) => v).map(([k, v]) => `**${k}:** ${escapeMarkdown(v!)}`);
 
     const container = new ContainerBuilder().setAccentColor(IMDB_YELLOW);
-    this.addWithPoster(container, [...head, '', ...factLines].join('\n'), movie.poster, movie.title);
+    this.addWithPoster(container, [...head, '', ...factLines].join('\n'), movie.poster, t.search.posterAlt(movie.title));
 
     if (movie.plot) {
       container.addSeparatorComponents(UI.separator()).addTextDisplayComponents(UI.text(escapeMarkdown(truncate(movie.plot, 800))));
     }
     if (existingUrl) {
-      const note = canForce ? '' : '\n-# Apenas moderadores podem publicar novamente.';
+      const note = canForce ? '' : `\n-# ${t.preview.onlyModerators}`;
       container
         .addSeparatorComponents(UI.separator())
-        .addTextDisplayComponents(UI.text(`Este filme já tem um tópico no fórum: ${existingUrl}${note}`));
+        .addTextDisplayComponents(UI.text(`${t.preview.alreadyPublished(existingUrl)}${note}`));
     }
 
     const buttons: ButtonBuilder[] = [];
     if (!existingUrl) {
-      buttons.push(UI.button(this.id(SearchAction.publish, session.id), 'Publicar no fórum', ButtonStyle.Success));
+      buttons.push(UI.button(this.id(SearchAction.publish, session.id), t.preview.publish, ButtonStyle.Success));
     } else {
-      buttons.push(UI.link(existingUrl, 'Ver tópico'));
-      if (canForce) buttons.push(UI.button(this.id(SearchAction.force, session.id), 'Publicar mesmo assim', ButtonStyle.Danger));
+      buttons.push(UI.link(existingUrl, t.preview.viewThread));
+      if (canForce) buttons.push(UI.button(this.id(SearchAction.force, session.id), t.preview.publishAnyway, ButtonStyle.Danger));
     }
-    if (session.results.length > 1) buttons.push(UI.button(this.id(SearchAction.back, session.id), 'Voltar', ButtonStyle.Secondary));
-    buttons.push(UI.button(this.id(SearchAction.cancel, session.id), 'Cancelar'));
+    if (session.results.length > 1) buttons.push(UI.button(this.id(SearchAction.back, session.id), t.preview.back, ButtonStyle.Secondary));
+    buttons.push(UI.button(this.id(SearchAction.cancel, session.id), t.common.cancel));
 
     return { flags: UI.V2, components: [container, UI.row(...buttons)] };
   }
 
-  published(movie: Movie, threadUrl: string, warnings: readonly string[] = []): ComponentsV2Message {
-    const lines = [`**${escapeMarkdown(movie.title)}** foi publicado no fórum!`, ...warnings.map((w) => `-# ${w}`)];
-    return { flags: UI.V2, components: [UI.text(lines.join('\n')), UI.row(UI.link(threadUrl, 'Abrir tópico'))] };
+  published(movie: Movie, threadUrl: string, t: Messages, warnings: readonly string[] = []): ComponentsV2Message {
+    const lines = [t.published(escapeMarkdown(movie.title)), ...warnings.map((w) => `-# ${w}`)];
+    return { flags: UI.V2, components: [UI.text(lines.join('\n')), UI.row(UI.link(threadUrl, t.common.openThread))] };
   }
 
   private id(action: SearchAction, sessionId: string, ...args: number[]): string {
@@ -135,7 +140,7 @@ export class MovieSearchView {
   }
 
   /** Text with the poster on the right (or text only when there is no poster). */
-  private addWithPoster(container: ContainerBuilder, content: string, posterUrl: string | null, title: string): void {
+  private addWithPoster(container: ContainerBuilder, content: string, posterUrl: string | null, posterAlt: string): void {
     if (!posterUrl) {
       container.addTextDisplayComponents(UI.text(content));
       return;
@@ -143,7 +148,7 @@ export class MovieSearchView {
     container.addSectionComponents(
       new SectionBuilder()
         .addTextDisplayComponents(UI.text(content))
-        .setThumbnailAccessory(new ThumbnailBuilder().setURL(posterUrl).setDescription(truncate(`Capa de ${title}`, 1000))),
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(posterUrl).setDescription(truncate(posterAlt, 1000))),
     );
   }
 }

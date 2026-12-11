@@ -1,4 +1,5 @@
-import type { Movie, MovieProvider, SearchOptions, SearchResult } from '../../types/movie.js';
+import { messages, type MovieFormat } from '../../i18n/index.js';
+import type { DetailsOptions, Movie, MovieProvider, SearchOptions, SearchResult } from '../../types/movie.js';
 import { isBlank } from '../../utils/text.js';
 import { HttpJsonClient, type HttpClientOptions } from './HttpJsonClient.js';
 
@@ -38,16 +39,6 @@ export interface OmdbMovieResponse {
   BoxOffice?: string;
 }
 
-/** IMDb genre names translated to Portuguese (shown to users). */
-const GENRES_PT: Readonly<Record<string, string>> = {
-  Action: 'Ação', Adventure: 'Aventura', Animation: 'Animação', Biography: 'Biografia',
-  Comedy: 'Comédia', Crime: 'Crime', Documentary: 'Documentário', Drama: 'Drama',
-  Family: 'Família', Fantasy: 'Fantasia', 'Film-Noir': 'Noir', History: 'História',
-  Horror: 'Terror', Music: 'Música', Musical: 'Musical', Mystery: 'Mistério',
-  Romance: 'Romance', 'Sci-Fi': 'Ficção científica', Short: 'Curta', Sport: 'Esporte',
-  Thriller: 'Thriller', War: 'Guerra', Western: 'Faroeste',
-};
-
 /**
  * OMDb (https://www.omdbapi.com): IMDb data (rating, votes, Metacritic,
  * Rotten Tomatoes, awards), looked up by IMDb ID (`tt1234567`).
@@ -58,7 +49,8 @@ export class OmdbProvider extends HttpJsonClient implements MovieProvider {
   private static readonly IMDB_ID = /tt\d{7,10}/;
 
   readonly name = 'omdb' as const;
-  private readonly cache = new Map<string, Movie>();
+  /** Raw responses by IMDb ID: the same movie may be requested in several languages. */
+  private readonly cache = new Map<string, OmdbMovieResponse>();
 
   constructor(
     private readonly apiKey: string,
@@ -88,24 +80,24 @@ export class OmdbProvider extends HttpJsonClient implements MovieProvider {
     }));
   }
 
-  async getDetails(imdbId: string): Promise<Movie | null> {
-    const cached = this.cache.get(imdbId);
-    if (cached) return { ...cached };
-    const body = await this.request<OmdbMovieResponse>({ i: imdbId, plot: 'full' });
-    if (!body) return null;
-    const movie = OmdbProvider.toMovie(body);
-    this.cache.set(imdbId, movie);
-    return { ...movie };
+  async getDetails(imdbId: string, { locale }: DetailsOptions = {}): Promise<Movie | null> {
+    let body = this.cache.get(imdbId) ?? null;
+    if (!body) {
+      body = await this.request<OmdbMovieResponse>({ i: imdbId, plot: 'full' });
+      if (!body) return null;
+      this.cache.set(imdbId, body);
+    }
+    return OmdbProvider.toMovie(body, messages(locale).format);
   }
 
-  /** Maps an OMDb response to `Movie`. */
-  static toMovie(m: OmdbMovieResponse): Movie {
+  /** Maps an OMDb response to `Movie`, translating genre names for the locale. */
+  static toMovie(m: OmdbMovieResponse, format: MovieFormat = messages().format): Movie {
     const clean = OmdbProvider.clean;
     const genreList = (m.Genre ?? '')
       .split(',')
       .map((g) => g.trim())
       .filter((g) => !isBlank(g))
-      .map((g) => GENRES_PT[g] ?? g);
+      .map((g) => format.genre(g));
 
     return {
       key: m.imdbID,

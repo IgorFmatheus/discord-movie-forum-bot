@@ -13,6 +13,7 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       OMDB_API_KEY: ${OMDB_API_KEY:-}
       REGISTER_COMMANDS_ON_START: ${REGISTER_COMMANDS_ON_START:-true}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-pt-BR}
       DATA_DIR: /app/data
     volumes:
       # Keeps the original volume name so existing deployments keep their data.

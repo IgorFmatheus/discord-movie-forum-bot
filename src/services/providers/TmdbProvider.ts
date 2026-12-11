@@ -1,4 +1,5 @@
-import type { Movie, MovieProvider, SearchOptions, SearchResult } from '../../types/movie.js';
+import { messages, type MovieFormat } from '../../i18n/index.js';
+import type { DetailsOptions, Movie, MovieProvider, SearchOptions, SearchResult } from '../../types/movie.js';
 import { HttpJsonClient, type HttpClientOptions } from './HttpJsonClient.js';
 
 // ---- TMDB response shapes (only the fields we use) ---------------------------
@@ -33,14 +34,10 @@ export interface TmdbMovieDetails extends TmdbSearchItem {
   };
 }
 
-export interface TmdbOptions extends HttpClientOptions {
-  language?: string;
-  region?: string;
-}
-
 /**
- * TMDB (https://www.themoviedb.org): used for SEARCH because it accepts Portuguese
- * titles ("O Exorcista"), returns posters and exposes each movie's IMDb ID.
+ * TMDB (https://www.themoviedb.org): used for SEARCH because it accepts titles in
+ * any language ("O Exorcista"), returns posters and exposes each movie's IMDb ID.
+ * Titles, plot, genres and age rating come in the requested locale.
  */
 export class TmdbProvider extends HttpJsonClient implements MovieProvider {
   static readonly API_URL = 'https://api.themoviedb.org/3';
@@ -48,22 +45,19 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
   private static readonly WRITER_JOBS = new Set(['Screenplay', 'Writer', 'Novel', 'Story', 'Author']);
 
   readonly name = 'tmdb' as const;
-  private readonly language: string;
-  private readonly region: string;
 
   constructor(
     private readonly apiKey: string,
-    { language = 'pt-BR', region = 'BR', ...http }: TmdbOptions = {},
+    http: HttpClientOptions = {},
   ) {
     super('TMDB', http);
-    this.language = language;
-    this.region = region;
   }
 
-  async search(query: string, { year }: SearchOptions = {}): Promise<SearchResult[]> {
-    const params: Record<string, string> = { query: query.trim(), include_adult: 'false', region: this.region };
+  async search(query: string, { year, locale }: SearchOptions = {}): Promise<SearchResult[]> {
+    const format = messages(locale).format;
+    const params: Record<string, string> = { query: query.trim(), include_adult: 'false', region: format.region };
     if (year) params.year = String(year);
-    const body = await this.request<TmdbSearchResponse>('/search/movie', params);
+    const body = await this.request<TmdbSearchResponse>('/search/movie', format, params);
 
     return (body?.results ?? []).map((m) => ({
       source: this.name,
@@ -76,15 +70,16 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
     }));
   }
 
-  async getDetails(id: string): Promise<Movie | null> {
-    const details = await this.request<TmdbMovieDetails>(`/movie/${encodeURIComponent(id)}`, {
+  async getDetails(id: string, { locale }: DetailsOptions = {}): Promise<Movie | null> {
+    const format = messages(locale).format;
+    const details = await this.request<TmdbMovieDetails>(`/movie/${encodeURIComponent(id)}`, format, {
       append_to_response: 'credits,release_dates',
     });
-    return details ? this.toMovie(details) : null;
+    return details ? TmdbProvider.toMovie(details, format) : null;
   }
 
-  /** Maps a TMDB response to `Movie`. */
-  toMovie(m: TmdbMovieDetails): Movie {
+  /** Maps a TMDB response to `Movie`, formatting dates and age rating for the locale. */
+  static toMovie(m: TmdbMovieDetails, format: MovieFormat = messages().format): Movie {
     const crew = m.credits?.crew ?? [];
     const genreList = (m.genres ?? []).map((g) => g.name);
     const imdbId = m.imdb_id || null;
@@ -101,9 +96,9 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
       originalTitle: TmdbProvider.differentTitle(m),
       tagline: m.tagline || null,
       year: m.release_date?.slice(0, 4) || null,
-      released: TmdbProvider.formatDate(m.release_date),
+      released: m.release_date ? format.date(m.release_date) : null,
       runtime: TmdbProvider.formatRuntime(m.runtime),
-      rated: TmdbProvider.formatCertification(this.certification(m)),
+      rated: TmdbProvider.certification(m, format),
       genreList,
       genres: genreList.join(', '),
       director: names(crew.filter((c) => c.job === 'Director')),
@@ -124,9 +119,9 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
     };
   }
 
-  private request<T>(pathname: string, params: Record<string, string>): Promise<T | null> {
+  private request<T>(pathname: string, format: MovieFormat, params: Record<string, string>): Promise<T | null> {
     const url = new URL(TmdbProvider.API_URL + pathname);
-    const query: Record<string, string> = { language: this.language, ...params };
+    const query: Record<string, string> = { language: format.tmdbLanguage, ...params };
     const headers: Record<string, string> = {};
     // Accepts both the "API Read Access Token" (JWT) and the v3 "API Key"
     if (this.apiKey.startsWith('eyJ')) headers.Authorization = `Bearer ${this.apiKey}`;
@@ -135,12 +130,12 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
     return this.getJson<T>(url, headers);
   }
 
-  private certification(m: TmdbMovieDetails): string | null {
-    return (
-      m.release_dates?.results
-        ?.find((r) => r.iso_3166_1 === this.region)
-        ?.release_dates.find((d) => d.certification)?.certification ?? null
-    );
+  /** Age rating in the locale's country (BR: "18 anos", US: "R"). */
+  private static certification(m: TmdbMovieDetails, format: MovieFormat): string | null {
+    const cert = m.release_dates?.results
+      ?.find((r) => r.iso_3166_1 === format.region)
+      ?.release_dates.find((d) => d.certification)?.certification;
+    return cert ? format.certification(cert) : null;
   }
 
   private static differentTitle(m: TmdbSearchItem): string | null {
@@ -156,17 +151,5 @@ export class TmdbProvider extends HttpJsonClient implements MovieProvider {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     return h ? `${h}h ${String(m).padStart(2, '0')}min` : `${m}min`;
-  }
-
-  private static formatCertification(cert: string | null): string | null {
-    if (!cert) return null;
-    if (cert === 'L') return 'Livre';
-    return /^\d+$/.test(cert) ? `${cert} anos` : cert;
-  }
-
-  private static formatDate(iso: string | undefined): string | null {
-    if (!iso) return null;
-    const [y, m, d] = iso.split('-');
-    return `${d}/${m}/${y}`;
   }
 }

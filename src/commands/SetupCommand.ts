@@ -8,10 +8,11 @@ import {
   type MessageComponentInteraction,
 } from 'discord.js';
 import type { CustomId } from '../core/CustomId.js';
+import { isLocale, messages, type Messages } from '../i18n/index.js';
 import type { GuildSettingsRepository } from '../repositories/GuildSettingsRepository.js';
 import { LogLevel, type GuildLogger } from '../services/GuildLogger.js';
-import type { GuildSettingKey } from '../types/guild.js';
-import { ROLE_SLOT, SetupAction, SetupPanelView } from '../ui/SetupPanelView.js';
+import type { GuildSettingKey, GuildSettings } from '../types/guild.js';
+import { SetupAction, SetupPanelView } from '../ui/SetupPanelView.js';
 import { setupCommandDefinition } from './definitions.js';
 import { SlashCommand, type GuildJoinListener } from './SlashCommand.js';
 
@@ -20,10 +21,14 @@ export interface SetupCommandDeps {
   logger: GuildLogger;
 }
 
+/** Label and value of a setting change, as written to the admin log. */
+type ChangeDescription = (t: Messages) => { label: string; shown: string };
+
 /**
  * /setup: panel with select menus to choose the movie forum, the movie chat,
- * the admin log chat and the role allowed to use the bot. Also sends the welcome message when the bot joins
- * a guild, with a button that opens the same panel.
+ * the admin log chat, the role allowed to use the bot and the bot's language.
+ * Also sends the welcome message when the bot joins a guild, with a button
+ * that opens the same panel.
  */
 export class SetupCommand extends SlashCommand implements GuildJoinListener {
   readonly definition = setupCommandDefinition;
@@ -40,41 +45,53 @@ export class SetupCommand extends SlashCommand implements GuildJoinListener {
 
   override async handleComponent(interaction: MessageComponentInteraction<'cached'>, id: CustomId): Promise<unknown> {
     if (!interaction.memberPermissions.has(P.ManageGuild)) {
-      return interaction.reply({
-        content: 'Apenas quem pode **Gerenciar servidor** pode configurar o bot.',
-        flags: MessageFlags.Ephemeral,
-      });
+      const t = messages(await this.deps.settings.getLocale(interaction.guildId));
+      return interaction.reply({ content: t.setup.onlyManagers, flags: MessageFlags.Ephemeral });
     }
 
     if (id.action === SetupAction.open) {
       return interaction.reply({ ...(await this.panel(interaction.guild)), flags: MessageFlags.Ephemeral });
     }
 
+    if (id.action === SetupAction.language && interaction.isStringSelectMenu()) {
+      const locale = interaction.values[0];
+      if (!isLocale(locale)) return;
+      return this.save(interaction, 'locale', locale, (t) => ({ label: t.setup.language.label, shown: t.languageName }));
+    }
+
     if (id.action === SetupAction.role && interaction.isRoleSelectMenu()) {
       const roleId = interaction.values[0] ?? null;
-      return this.save(interaction, 'allowedRoleId', roleId, ROLE_SLOT.label, roleId ? `<@&${roleId}>` : 'todos os membros');
+      return this.save(interaction, 'allowedRoleId', roleId, (t) => ({
+        label: t.setup.role.label,
+        shown: roleId ? `<@&${roleId}>` : t.setup.role.everyone,
+      }));
     }
 
     const slot = SetupPanelView.findSlot(id.arg(0));
     if (id.action !== SetupAction.set || !slot || !interaction.isChannelSelectMenu()) return;
 
     const channelId = interaction.values[0] ?? null;
-    return this.save(interaction, slot.setting, channelId, slot.label, channelId ? `<#${channelId}>` : 'removido');
+    return this.save(interaction, slot.setting, channelId, (t) => ({
+      label: t.setup.slots[slot.id].label,
+      shown: channelId ? `<#${channelId}>` : t.setup.removed,
+    }));
   }
 
-  private async save(
+  /** Saves a setting, refreshes the panel and logs the change (in the guild's new language). */
+  private async save<K extends GuildSettingKey>(
     interaction: MessageComponentInteraction<'cached'>,
-    key: GuildSettingKey,
-    value: string | null,
-    label: string,
-    shown: string,
+    key: K,
+    value: GuildSettings[K] | null,
+    describe: ChangeDescription,
   ): Promise<void> {
-    await this.deps.settings.set(interaction.guildId, key, value);
-    await interaction.update(await this.panel(interaction.guild));
+    const settings = await this.deps.settings.set(interaction.guildId, key, value);
+    await interaction.update(this.view.panel(interaction.guild, settings, this.deps.settings.localeOf(settings)));
 
+    const t = messages(this.deps.settings.localeOf(settings));
+    const { label, shown } = describe(t);
     await this.deps.logger.log(interaction.guildId, {
-      title: 'Configuração alterada',
-      description: `**${label}:** ${shown}\n**Por:** <@${interaction.user.id}>`,
+      title: t.setup.changedLogTitle,
+      description: `**${label}:** ${shown}\n**${t.common.by}:** <@${interaction.user.id}>`,
       level: LogLevel.info,
       user: interaction.user,
     });
@@ -83,11 +100,12 @@ export class SetupCommand extends SlashCommand implements GuildJoinListener {
   /** Sends the welcome message to the system channel (or the first available text channel). */
   async onGuildJoin(guild: Guild): Promise<void> {
     const channel = SetupCommand.findWelcomeChannel(guild);
-    if (channel?.isSendable()) await channel.send(this.view.welcome(guild));
+    if (channel?.isSendable()) await channel.send(this.view.welcome(guild, await this.deps.settings.getLocale(guild.id)));
   }
 
   private async panel(guild: Guild) {
-    return this.view.panel(guild, await this.deps.settings.get(guild.id));
+    const settings = await this.deps.settings.get(guild.id);
+    return this.view.panel(guild, settings, this.deps.settings.localeOf(settings));
   }
 
   private static findWelcomeChannel(guild: Guild): GuildBasedChannel | undefined {
