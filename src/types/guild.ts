@@ -10,7 +10,7 @@ export interface GuildSettings {
   logChannelId?: string;
   /** Role allowed to use /movie (members with Manage Server always can). Unset = everyone. */
   allowedRoleId?: string;
-  /** Language of the bot in this guild. Unset = DEFAULT_LOCALE. */
+  /** Language of the bot in this guild. Unset = the configured default (English unless DEFAULT_LOCALE says otherwise). */
   locale?: Locale;
 }
 

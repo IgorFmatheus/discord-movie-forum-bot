@@ -8,7 +8,7 @@ import { TmdbProvider } from '../src/services/providers/TmdbProvider.js';
 import { exorcistOmdb, exorcistTmdb, fakeFetch } from './fixtures.js';
 
 test('TmdbProvider.toMovie maps fields in Portuguese', () => {
-  const m = TmdbProvider.toMovie(exorcistTmdb);
+  const m = TmdbProvider.toMovie(exorcistTmdb, messages('pt-BR').format);
   assert.equal(m.title, 'O Exorcista');
   assert.equal(m.originalTitle, 'The Exorcist');
   assert.equal(m.released, '26/12/1973');
@@ -26,7 +26,7 @@ test('TmdbProvider.search sends the Portuguese title and returns poster and year
       { id: 2, title: 'O Exorcista: O Devoto', original_title: 'The Exorcist: Believer', release_date: '2023-10-05', poster_path: null },
     ],
   });
-  const results = await new TmdbProvider('key', { fetchImpl }).search('o exorcista', { year: 1973 });
+  const results = await new TmdbProvider('key', { fetchImpl }).search('o exorcista', { year: 1973, locale: 'pt-BR' });
 
   const url = fetchImpl.calls[0]!;
   assert.equal(url.searchParams.get('query'), 'o exorcista');
@@ -54,7 +54,7 @@ test('HTTP errors become HttpError', async () => {
 
 test('OmdbProvider converts "N/A" to null and translates genres', async () => {
   const omdb = new OmdbProvider('key', { fetchImpl: fakeFetch({ ...exorcistOmdb, Genre: 'Horror, Sci-Fi' }) });
-  const m = await omdb.getDetails('tt0070047');
+  const m = await omdb.getDetails('tt0070047', { locale: 'pt-BR' });
   assert.equal(m?.awards, null);
   assert.equal(m?.genres, 'Terror, Ficção científica');
   assert.equal(m?.rottenTomatoes, '78%');

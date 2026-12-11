@@ -25,7 +25,7 @@ test('truncate respects the limit', () => {
 
 test('buildPost uses templates/ and only shortens the plot', async () => {
   const movie = makeMovie({ plot: 'x'.repeat(5000), genres: 'Terror, Mistério', awards: null });
-  const { name, content } = await renderer.buildPost(movie);
+  const { name, content } = await renderer.buildPost(movie, 'pt-BR');
 
   assert.equal(name, 'O Exorcista (1973)');
   assert.ok(content.length <= TemplateRenderer.MAX_MESSAGE_LENGTH);

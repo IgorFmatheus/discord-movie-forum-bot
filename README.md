@@ -37,7 +37,7 @@ flowchart LR
     B --> MC[MovieCommand]
     B --> SC[SetupCommand]
     MC --> MS[MovieService]
-    MS --> TMDB[(TMDB API<br/>search, posters, pt-BR)]
+    MS --> TMDB[(TMDB API<br/>search, posters, localized data)]
     MS --> OMDB[(OMDb API<br/>IMDb ratings)]
     MC --> FP[ForumPublisher] --> TR[TemplateRenderer] --> T[/"templates/"/]
     MC & SC --> R[Repositories] --> JS[(JsonStore<br/>data/*.json)]
@@ -149,7 +149,7 @@ I deploy it with the Hostinger VPS **Docker Manager**: create a Compose project 
 | `DISCORD_GUILD_ID` | no | Leave empty in production |
 | `IMAGE_TAG` | no | Defaults to `latest`. Set `sha-<commit>` to pin a version |
 | `REGISTER_COMMANDS_ON_START` | no | Defaults to `true`: registers the slash commands on boot |
-| `DEFAULT_LOCALE` | no | `pt-BR` (default) or `en`: language of servers that have not chosen one in `/setup` |
+| `DEFAULT_LOCALE` | no | `en` (default) or `pt-BR`: language of servers that have not chosen one in `/setup` |
 
 To update, push to `main`, wait for the workflow, then redeploy the project.
 
