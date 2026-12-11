@@ -83,7 +83,7 @@ export class SetupCommand extends SlashCommand implements GuildJoinListener {
   /** Sends the welcome message to the system channel (or the first available text channel). */
   async onGuildJoin(guild: Guild): Promise<void> {
     const channel = SetupCommand.findWelcomeChannel(guild);
-    if (channel?.isSendable()) await channel.send(this.view.welcome());
+    if (channel?.isSendable()) await channel.send(this.view.welcome(guild));
   }
 
   private async panel(guild: Guild) {

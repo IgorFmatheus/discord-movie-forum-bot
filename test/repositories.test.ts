@@ -7,7 +7,7 @@ import { JsonStore } from '../src/infra/JsonStore.js';
 import { GuildSettingsRepository } from '../src/repositories/GuildSettingsRepository.js';
 import { PostRepository } from '../src/repositories/PostRepository.js';
 
-const dir = await mkdtemp(path.join(tmpdir(), 'cine-bot-test-'));
+const dir = await mkdtemp(path.join(tmpdir(), 'movie-forum-bot-test-'));
 after(() => rm(dir, { recursive: true, force: true }));
 
 test('GuildSettingsRepository sets and clears channels per guild', async () => {

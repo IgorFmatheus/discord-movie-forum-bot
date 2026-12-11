@@ -1,7 +1,13 @@
 {
-  "name": "cine-bot",
+  "name": "discord-movie-forum-bot",
   "version": "2.0.0",
-  "description": "Bot de Discord que pesquisa filmes no IMDb e cria posts em um canal de fórum seguindo um modelo.",
+  "description": "Discord bot that searches movies on TMDB/IMDb, lets users pick the right one and publishes templated posts to a forum channel.",
+  "author": "Igor Matheus",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorFmatheus/discord-movie-forum-bot.git"
+  },
+  "keywords": ["discord", "discord-bot", "discord.js", "typescript", "tmdb", "imdb", "omdb", "movies"],
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

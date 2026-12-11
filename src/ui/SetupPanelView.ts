@@ -85,7 +85,7 @@ export class SetupPanelView {
   /** Status of each setting plus one select menu per channel slot and one for the role. */
   panel(guild: Guild, settings: GuildSettings) {
     const content = [
-      '## Configuração do cine-bot',
+      `## Configuração do ${SetupPanelView.botName(guild)}`,
       ...CHANNEL_SLOTS.map((slot) => this.describe(guild, slot, settings[slot.setting])),
       this.describeRole(guild, settings.allowedRoleId),
       '',
@@ -119,10 +119,10 @@ export class SetupPanelView {
   }
 
   /** Message sent when the bot joins a guild. */
-  welcome() {
+  welcome(guild: Guild) {
     const embed = new EmbedBuilder()
       .setColor(IMDB_YELLOW)
-      .setTitle('Olá! Eu sou o cine-bot')
+      .setTitle(`Olá! Eu sou o ${SetupPanelView.botName(guild)}`)
       .setDescription(
         [
           'Eu pesquiso filmes no **IMDb** e crio um tópico no fórum de filmes, sempre no mesmo modelo.',
@@ -141,6 +141,11 @@ export class SetupPanelView {
       .setLabel('Configurar o bot')
       .setStyle(ButtonStyle.Primary);
     return { embeds: [embed], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)] };
+  }
+
+  /** The bot's display name in the guild (e.g. its nickname), as users see it. */
+  static botName(guild: Guild): string {
+    return guild.members.me?.displayName ?? guild.client.user.displayName;
   }
 
   private describeRole(guild: Guild, roleId: string | undefined): string {

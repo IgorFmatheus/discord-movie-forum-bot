@@ -1,7 +1,7 @@
 services:
-  cine-bot:
-    image: ghcr.io/igorfmatheus/cine-bot:${IMAGE_TAG:-latest}
-    container_name: cine-bot
+  movie-forum-bot:
+    image: ghcr.io/igorfmatheus/discord-movie-forum-bot:${IMAGE_TAG:-latest}
+    container_name: movie-forum-bot
     restart: unless-stopped
     init: true
     read_only: true
@@ -15,6 +15,7 @@ services:
       REGISTER_COMMANDS_ON_START: ${REGISTER_COMMANDS_ON_START:-true}
       DATA_DIR: /app/data
     volumes:
+      # Keeps the original volume name so existing deployments keep their data.
       - cine-bot-data:/app/data
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev

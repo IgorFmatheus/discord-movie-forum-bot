@@ -5,7 +5,7 @@ import { MovieCommand } from './commands/MovieCommand.js';
 import { registerCommands } from './commands/registerCommands.js';
 import { SetupCommand } from './commands/SetupCommand.js';
 import { AppConfig } from './config/AppConfig.js';
-import { CineBot } from './core/CineBot.js';
+import { MovieForumBot } from './core/MovieForumBot.js';
 import { GuildSettingsRepository } from './repositories/GuildSettingsRepository.js';
 import { PostRepository } from './repositories/PostRepository.js';
 import { ForumPublisher } from './services/ForumPublisher.js';
@@ -20,7 +20,7 @@ import type { MovieSearchState } from './types/session.js';
 const config = AppConfig.fromEnv();
 for (const warning of config.warnings) console.warn(`Warning: ${warning}`);
 
-const bot = new CineBot();
+const bot = new MovieForumBot();
 
 const settings = new GuildSettingsRepository();
 const logger = new GuildLogger(bot.client, settings);

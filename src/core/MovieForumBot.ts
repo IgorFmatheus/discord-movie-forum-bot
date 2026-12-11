@@ -17,7 +17,7 @@ import { UserFacingError } from './errors.js';
  * Discord client + routing: dispatches each slash command and each button/select
  * click to the command that owns it, and handles errors uniformly.
  */
-export class CineBot {
+export class MovieForumBot {
   private readonly commands = new Map<string, SlashCommand>();
   private logger: GuildLogger | null = null;
 
@@ -77,7 +77,7 @@ export class CineBot {
     if (!expected) console.error(err);
 
     if (interaction.isRepliable()) {
-      await CineBot.replyError(interaction, expected ? `${err.message}` : `Algo deu errado: ${err.message}`);
+      await MovieForumBot.replyError(interaction, expected ? `${err.message}` : `Algo deu errado: ${err.message}`);
     }
     if (!expected) {
       await this.logger?.log(interaction.guildId, {
