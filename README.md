@@ -10,11 +10,12 @@ A Discord bot that turns a movie forum into a catalog. Someone runs `/movie titl
 
 It runs in production on my friends' server as **Meepo-filmes**. Each server chooses whether the bot speaks **Brazilian Portuguese or English**. The code is in English.
 
+![Setting up the bot: welcome message and /setup panel](docs/screenshots/setup.gif)
+
 <!--
-Screenshots: save them in docs/screenshots/ and uncomment.
+More screenshots: save them in docs/screenshots/ and uncomment.
 ![Search results with posters](docs/screenshots/search.png)
 ![Published forum thread](docs/screenshots/thread.png)
-![Setup panel](docs/screenshots/setup.png)
 -->
 
 ## Features
