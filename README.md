@@ -1,180 +1,192 @@
-# cine-bot
+# discord-movie-forum-bot
 
-Bot de Discord que pesquisa filmes no **IMDb**, deixa o usuário escolher o filme certo (com capa, título e ano) e cria o tópico no **fórum de filmes** seguindo um modelo predefinido.
+[![CI](https://github.com/IgorFmatheus/discord-movie-forum-bot/actions/workflows/publish.yml/badge.svg)](https://github.com/IgorFmatheus/discord-movie-forum-bot/actions/workflows/publish.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![discord.js](https://img.shields.io/badge/discord.js-v14-5865f2?logo=discord&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ed?logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Como funciona
+A Discord bot that turns a movie forum into a catalog. Someone runs `/movie title: the exorcist`, picks the right movie from a list with posters, and the bot publishes a forum thread from a fixed template with IMDb ratings, cast, plot and genre tags.
 
-### 1. Configuração (administradores)
-Quando o bot entra no servidor, ele manda uma mensagem de boas-vindas com o botão **Configurar o bot**. O mesmo painel abre com **`/setup`**. Nele, o administrador escolhe nos menus:
+It runs in production on my friends' server as **Meepo-filmes**. Its Discord interface is in Brazilian Portuguese, and the code is in English.
 
-| Item | Para quê |
+<!--
+Screenshots: save them in docs/screenshots/ and uncomment.
+![Search results with posters](docs/screenshots/search.png)
+![Published forum thread](docs/screenshots/thread.png)
+![Setup panel](docs/screenshots/setup.png)
+-->
+
+## Features
+
+- **Visual search:** results show poster, title, original title and year, 5 per page, each with a one-click **Pick** button. They use Discord's Components V2.
+- **Searches in Portuguese:** "O Exorcista" finds *The Exorcist* (1973) and its remakes. You choose the right one.
+- **Preview before publishing:** genre, director, cast, runtime, age rating, IMDb rating and plot.
+- **Templated posts:** the thread title and body come from editable files in `templates/`. Lines whose fields are empty disappear on their own.
+- **Genre tags:** forum tags are matched to the movie's genres, ignoring accents and case.
+- **No duplicates:** if a movie already has a thread, the bot links to it. Moderators can publish it again anyway.
+- **Per-server setup with `/setup`:** select menus for the movie forum, the announcement channel, the admin log channel and the role allowed to use the bot. The panel warns when the bot is missing permissions.
+- **Admin log:** who published what, configuration changes and errors.
+
+## Architecture & decisions
+
+```mermaid
+flowchart LR
+    U([Discord user]) -- "/movie, /setup, clicks" --> B[MovieForumBot<br/>routing and errors]
+    B --> MC[MovieCommand]
+    B --> SC[SetupCommand]
+    MC --> MS[MovieService]
+    MS --> TMDB[(TMDB API<br/>search, posters, pt-BR)]
+    MS --> OMDB[(OMDb API<br/>IMDb ratings)]
+    MC --> FP[ForumPublisher] --> TR[TemplateRenderer] --> T[/"templates/"/]
+    MC & SC --> R[Repositories] --> JS[(JsonStore<br/>data/*.json)]
+    MC & SC --> GL[GuildLogger] --> LOG["#admin-log"]
+    FP --> F["#movie-forum"]
+```
+
+**How it is organized:**
+- **Layers:** `commands` (Discord interaction flow), `ui` (message layouts), `services` (business logic and external APIs), `repositories` (persistence) and `core` (client, routing, errors).
+- **Composition:** dependencies are passed through constructors and wired in a single place, `src/index.ts`. That is why every service can be tested with fakes and no mocking library.
+
+### Decisions and trade-offs
+
+| Decision | Why | Trade-off / what I would change at scale |
+|---|---|---|
+| **JSON file store** (`JsonStore<T>`) for guild settings and published posts | The bot is a single instance with a few writes per day. There is nothing to run or migrate, and the data fits in a Docker volume. Writes go through a queue, so concurrent updates are not lost. | It does not support more than one process. To scale horizontally (sharding, several replicas), I would replace it with **Postgres**. The repositories are the only code that touches `JsonStore`, so the change stays contained. |
+| **In-memory search sessions** with a 15-minute TTL | A search is short-lived and personal, so keeping it in memory is the simplest option and needs no cleanup. | A restart drops searches in progress, and a second replica would not see the first one's sessions. With multiple instances, I would move the sessions to **Redis**, using its TTL. |
+| **TMDB for search + OMDb for IMDb data**, instead of scraping IMDb | IMDb has no free public API, and scraping breaks its terms of use. TMDB searches Portuguese titles and returns the IMDb ID, and OMDb uses that ID to fetch IMDb ratings. | Two API keys and two network calls per movie. OMDb failures are tolerated: the post is published without the rating. Each source sits behind a `MovieProvider` interface, so adding or replacing one touches a single class. |
+| **Slash commands + buttons**, no message reading | The bot only needs the `Guilds` intent, with no privileged intents and no access to message content. | Every interaction must answer within Discord's 3-second window, so slow API calls defer the reply first. |
+| **Access control in the bot** (an allowed role in `/setup`) | Bots cannot edit per-command permissions in *Server Settings → Integrations*: that API requires a human admin's OAuth token. | To also hide the command from other members, an admin must set the same role in the Integrations screen once. Admins with *Manage Server* always pass, so nobody can lock themselves out. |
+| **Templates as plain files** with `{{field}}` placeholders | Changing the post layout requires no code change or redeploy of logic. | It has no loops or conditionals beyond "drop the line if every field is empty". That is enough for one post format, but a real template engine would be needed for more. |
+| **Docker image on GHCR, published by GitHub Actions** | Every push to `main` is type-checked and tested, then shipped as an immutable `sha-` tag. The VPS only pulls images, so no toolchain is needed there. | Deploys are a manual "redeploy" in the Docker Manager. A webhook or Watchtower could automate them, at the cost of less control over when updates happen. |
+
+## Getting started
+
+### 1. Create the Discord application
+1. At <https://discord.com/developers/applications>, create an application, open **Bot** and copy the token.
+2. In **OAuth2 → URL Generator**, select the `bot` and `applications.commands` scopes. Then select these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links and Read Message History.
+3. Open the generated URL to add the bot to your server.
+
+### 2. Get the API keys (free)
+- **TMDB:** <https://www.themoviedb.org/settings/api>. Either the API key or the Read Access Token works.
+- **OMDb:** <https://www.omdbapi.com/apikey.aspx>
+
+Both are recommended. With OMDb only, search works with English titles only. With TMDB only, posts have no IMDb rating.
+
+### 3. Run locally
+Requires Node.js 20+.
+
+```bash
+cp .env.example .env      # fill in the token, application ID and API keys
+npm install
+npm run deploy            # registers /movie and /setup
+npm run dev               # runs the TypeScript sources and restarts on save
+```
+
+| Script | What it does |
 |---|---|
-| **Fórum de filmes** *(obrigatório)* | Onde os tópicos dos filmes são criados |
-| **Chat de filmes** | Onde o bot anuncia cada filme novo, com um link para o tópico |
-| **Log dos administradores** | Registro de quem publicou o quê, mudanças na configuração e erros |
-| **Cargo com acesso ao bot** | Quem pode usar `/movie`. Sem cargo definido, todos podem. Quem tem **Gerenciar servidor** sempre pode |
+| `npm run dev` | Runs `src/index.ts` with [tsx](https://tsx.is) in watch mode |
+| `npm run build` / `npm start` | Compiles to `dist/` / runs the compiled build |
+| `npm run deploy` | Registers the slash commands with Discord |
+| `npm run typecheck` | Type-checks the sources and tests |
+| `npm test` | Runs the tests (`node:test`) |
 
-O painel avisa se faltar alguma permissão do bot em algum desses canais. Cada servidor tem a sua própria configuração.
+> Set `DISCORD_GUILD_ID` during development: commands registered on a single server update instantly. Global commands can take a while to appear.
 
-> **Esconder o comando de quem não tem o cargo:** o bot bloqueia o uso, mas o Discord não deixa bots alterarem a tela de Integrações. Para que o `/movie` nem apareça para os outros membros, vá em **Configurações do servidor → Integrações → cine-bot → `/movie`**, desative **@everyone** e adicione o mesmo cargo.
+## Usage
 
-### 2. Publicando um filme
+**Setup (admins):** when the bot joins a server, it posts a welcome message with a button that opens the setup panel. `/setup` opens the same panel. Choose:
+
+| Setting | Purpose |
+|---|---|
+| Movie forum *(required)* | Where movie threads are created |
+| Movie channel | Where each new movie is announced, with a link to its thread |
+| Admin log | Who published what, configuration changes and errors |
+| Allowed role | Who may use `/movie`. Unset means everyone. Admins always can |
+
+**Publishing a movie:**
 ```
 /movie title: o exorcista   [year: 1973]
 ```
-1. O bot pesquisa e mostra os resultados com **capa, título, título original e ano**, 5 por página, cada um com o botão **Escolher**
-2. Ao escolher, aparece uma **prévia** (gênero, direção, elenco, duração, classificação, nota do IMDb e sinopse) com o botão **Publicar no fórum**
-3. O bot cria o tópico no fórum seguindo o modelo, aplica as **tags de gênero**, anuncia no chat de filmes e registra tudo no log
+The flow is: search, pick, preview, publish. The search replies are ephemeral, so only the person who ran the command sees them.
 
-As respostas da busca são *efêmeras*: só quem usou o comando vê e clica nelas.
+## Customizing the post
 
-Se o filme já tiver um tópico, o bot mostra o link em vez de duplicar. Quem tem a permissão **Gerenciar tópicos** pode publicar mesmo assim.
+| File | Used for |
+|---|---|
+| `templates/title.txt` | Thread title (max. 100 characters) |
+| `templates/post.md` | First message of the thread (Discord Markdown, max. 2000 characters; the plot is shortened to fit) |
 
-## Fontes de dados
+Available fields: `title`, `originalTitle`, `tagline`, `year`, `released`, `plot`, `genres`, `director`, `writer`, `actors`, `runtime`, `rated`, `country`, `language`, `awards`, `imdbRating`, `imdbVotes`, `imdbUrl`, `imdbId`, `metascore`, `rottenTomatoes`, `boxOffice`, `tmdbRating`, `tmdbUrl` and `poster`.
 
-O IMDb não tem uma API pública gratuita, e copiar dados do site viola os termos de uso deles. Por isso o bot combina duas APIs gratuitas:
+**Genre tags:** create forum tags named after genres in Portuguese (`Ação`, `Comédia`, `Terror`…). The bot applies up to 5 matching tags. If the forum requires a tag and none matches, it uses `Filme`, or the first tag when `Filme` does not exist.
 
-| API | Usada para | Por quê |
+## Deployment (Docker)
+
+Every push to `main` runs [`.github/workflows/publish.yml`](.github/workflows/publish.yml): type-check, then tests, then a Docker build pushed to GHCR. Each image gets two tags:
+- `ghcr.io/igorfmatheus/discord-movie-forum-bot:latest`
+- `ghcr.io/igorfmatheus/discord-movie-forum-bot:sha-<commit>`, fixed per commit, for rollbacks
+
+Pull requests only run the checks.
+
+On the server, [`docker-compose.yml`](docker-compose.yml) runs the image with:
+- a read-only filesystem, all capabilities dropped and no exposed ports, since the bot only makes outbound connections;
+- a named volume for `data/`.
+
+I deploy it with the Hostinger VPS **Docker Manager**: create a Compose project from that file, then set these variables:
+
+| Variable | Required | Notes |
 |---|---|---|
-| **[TMDB](https://www.themoviedb.org/settings/api)** | Busca, capas, elenco, sinopse em pt-BR, classificação indicativa do Brasil | Aceita títulos em **português** ("O Exorcista") e informa o **ID do IMDb** de cada filme |
-| **[OMDb](https://www.omdbapi.com/apikey.aspx)** | Dados do **IMDb**: nota, votos, Metacritic, Rotten Tomatoes, prêmios | Consulta direta pelo ID do IMDb |
+| `DISCORD_TOKEN` | yes | Bot token |
+| `DISCORD_CLIENT_ID` | yes | Application ID |
+| `TMDB_API_KEY` | recommended | Portuguese search and posters |
+| `OMDB_API_KEY` | recommended | IMDb ratings |
+| `DISCORD_GUILD_ID` | no | Leave empty in production |
+| `IMAGE_TAG` | no | Defaults to `latest`. Set `sha-<commit>` to pin a version |
+| `REGISTER_COMMANDS_ON_START` | no | Defaults to `true`: registers the slash commands on boot |
 
-O ideal é configurar as duas. Só com a OMDb a busca funciona apenas com títulos em inglês. Só com o TMDB os posts saem sem a nota do IMDb.
+To update, push to `main`, wait for the workflow, then redeploy the project.
 
-## Instalação
+The GHCR package must be **public** for the server to pull it without credentials. Check this under *Package settings*.
 
-### 1. Criar o bot no Discord
-1. Em <https://discord.com/developers/applications>, crie uma aplicação, vá em **Bot** e copie o token
-2. Em **OAuth2 > URL Generator**, marque os escopos `bot` e `applications.commands` e as permissões:
-   View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Read Message History
-3. Abra a URL gerada para adicionar o bot ao servidor
-
-### 2. Rodar
-Requer Node.js 20 ou mais recente.
-
+To try the image locally:
 ```bash
-cp .env.example .env      # preencha o token, o ID da aplicação e as chaves do TMDB e da OMDb
-npm install
-npm run deploy            # registra os comandos (rode de novo se mudar os comandos)
-npm run dev               # desenvolvimento: roda o TypeScript direto e reinicia ao salvar
+docker build -t movie-forum-bot .
+docker run --rm --env-file .env -v movie-forum-bot-data:/app/data movie-forum-bot
 ```
 
-Em produção:
-```bash
-npm run build             # compila para dist/
-npm start                 # node dist/index.js
-```
-
-| Script | O que faz |
-|---|---|
-| `npm run dev` | Roda `src/index.ts` com [tsx](https://tsx.is) e reinicia ao salvar |
-| `npm run build` | Compila o TypeScript para `dist/` |
-| `npm start` | Roda a versão compilada |
-| `npm run deploy` | Registra os slash commands no Discord |
-| `npm run typecheck` | Checa os tipos do código e dos testes |
-| `npm test` | Roda os testes |
-
-> Durante o desenvolvimento, preencha `DISCORD_GUILD_ID` para os comandos aparecerem na hora no seu servidor de testes. Sem ele, os comandos valem para todos os servidores, mas podem levar até 1h para aparecer.
-
-## Personalizando o modelo do post
-
-| Arquivo | Uso |
-|---|---|
-| `templates/title.txt` | Título do tópico (máx. 100 caracteres) |
-| `templates/post.md` | Primeira mensagem do tópico (Markdown do Discord, máx. 2000 caracteres) |
-
-Use `{{campo}}` para inserir dados. Se **todos** os campos de uma linha estiverem vazios, a linha some do post. Se o texto passar de 2000 caracteres, a sinopse é encurtada.
-
-Campos disponíveis:
-
-`title`, `originalTitle`, `tagline`, `year`, `released`, `plot`, `genres`, `director`, `writer`, `actors`, `runtime`, `rated`, `country`, `language`, `awards`, `imdbRating`, `imdbVotes`, `imdbUrl`, `imdbId`, `metascore`, `rottenTomatoes`, `boxOffice`, `tmdbRating`, `tmdbUrl`, `poster`
-
-O pôster vai num embed logo abaixo do texto.
-
-### Tags por gênero
-Crie no fórum tags com o nome dos gêneros (`Ação`, `Comédia`, `Terror`, `Ficção científica`...). O bot aplica até 5 tags que correspondam ao gênero, sem diferenciar acentos nem maiúsculas. Se o fórum exigir tag e nenhuma corresponder, o bot usa a tag `Filme` (ou, se ela não existir, a primeira tag).
-
-## Arquitetura
-
-O projeto usa TypeScript em modo `strict` e é orientado a objetos. Nomes de comandos, classes, arquivos e comentários do código ficam em inglês. Só os textos exibidos no Discord ficam em português. As dependências são passadas pelo construtor e montadas em um único lugar, `src/index.ts`.
+## Project structure
 
 ```
 src/
-  index.ts                         # monta as dependências e inicia o bot
-  deploy-commands.ts               # registra os slash commands
-  config/AppConfig.ts              # leitura e validação do .env
+  index.ts                  # composition root: wires dependencies and starts the bot
+  deploy-commands.ts        # registers slash commands (npm run deploy)
+  config/AppConfig.ts       # environment variables, validated
   core/
-    CineBot.ts                     # cliente do Discord, roteamento de interações e erros
-    CustomId.ts                    # monta/interpreta o custom_id dos botões ("prefixo:ação:args")
-    errors.ts                      # UserFacingError (mensagem exibida ao usuário)
-  commands/
-    SlashCommand.ts                # classe base abstrata + interface GuildJoinListener
-    definitions.ts                 # definições dos slash commands
-    MovieCommand.ts                # /movie: busca, escolha, prévia e publicação
-    SetupCommand.ts                # /setup e boas-vindas
+    MovieForumBot.ts        # Discord client, interaction routing, error handling
+    CustomId.ts             # "prefix:action:args" ids for buttons and menus
+    errors.ts               # UserFacingError: messages safe to show to users
+  commands/                 # SlashCommand base class, /movie, /setup, definitions
   services/
-    providers/
-      HttpJsonClient.ts            # base abstrata: timeout, erros HTTP, fetch injetável
-      TmdbProvider.ts              # implementa MovieProvider: busca em português, capas
-      OmdbProvider.ts              # implementa MovieProvider: dados do IMDb
-    MovieService.ts                # fachada que combina as fontes
-    ForumPublisher.ts              # cria o tópico, aplica tags, anuncia
-    TemplateRenderer.ts            # renderiza templates/
-    GuildLogger.ts                 # chat de log dos administradores
-    SessionManager.ts              # estado genérico das buscas em andamento
-  repositories/                    # GuildSettingsRepository, PostRepository
-  infra/JsonStore.ts               # armazenamento genérico JsonStore<T> em arquivo
-  ui/                              # telas: MovieSearchView, SetupPanelView
-  types/                           # Movie, SearchResult, MovieProvider, GuildSettings...
-  utils/text.ts
-templates/                         # modelos do post
-test/                              # testes (node:test + tsx)
+    providers/              # HttpJsonClient base, TmdbProvider, OmdbProvider
+    MovieService.ts         # combines the providers (search + IMDb enrichment)
+    ForumPublisher.ts       # creates the thread, applies tags, announces
+    TemplateRenderer.ts     # renders templates/
+    AccessPolicy.ts         # who may use the bot
+    GuildLogger.ts          # admin log channel
+    SessionManager.ts       # in-memory multi-step interaction state
+  repositories/             # GuildSettingsRepository, PostRepository
+  infra/JsonStore.ts        # generic JSON file store
+  ui/                       # message layouts: MovieSearchView, SetupPanelView
+  types/                    # Movie, SearchResult, MovieProvider, GuildSettings…
+templates/                  # post templates
+test/                       # node:test + tsx
 ```
 
-### Estendendo
-- **Nova fonte de filmes:** crie uma classe que estende `HttpJsonClient` e implementa `MovieProvider` (`search` e `getDetails`), depois passe-a para o `MovieService` em `src/index.ts`.
-- **Novo comando:** adicione a definição em `commands/definitions.ts`, crie uma classe que estende `SlashCommand` e registre-a com `bot.register(...)` em `src/index.ts`. Para tratar botões, defina `componentPrefix` e sobrescreva `handleComponent`.
-- **Trocar o armazenamento** (ex.: SQLite): os repositórios só dependem de `JsonStore`. Basta trocá-lo mantendo a interface dos repositórios.
+**Extending:**
+- **New movie source:** extend `HttpJsonClient`, implement `MovieProvider` (`search`, `getDetails`) and pass it to `MovieService` in `src/index.ts`.
+- **New command:** add its definition to `commands/definitions.ts`, extend `SlashCommand` and register it with `bot.register(...)`. For buttons, set `componentPrefix` and override `handleComponent`.
 
-## Hospedagem (Docker na VPS)
+## License
 
-A cada push na branch `main`, o GitHub Actions (`.github/workflows/publish.yml`) roda a checagem de tipos e os testes. Se tudo passar, ele gera a imagem Docker e publica no GitHub Container Registry:
-
-- `ghcr.io/igorfmatheus/cine-bot:latest`, sempre a versão mais nova
-- `ghcr.io/igorfmatheus/cine-bot:sha-<commit>`, uma tag fixa por commit, para voltar a uma versão anterior
-
-Pull requests rodam só os testes.
-
-### 1. Primeira publicação
-```bash
-git remote add origin https://github.com/igorfmatheus/cine-bot.git
-git push -u origin main
-```
-Acompanhe na aba **Actions** do repositório. Depois da primeira execução, abra **Packages → cine-bot → Package settings** e confira se a visibilidade está como **Public**. Assim a VPS baixa a imagem sem precisar de login.
-
-### 2. Docker Manager da Hostinger
-1. Na VPS, abra **Docker Manager → Compose** e crie um projeto a partir do `docker-compose.yml` deste repositório. Dá para colar o conteúdo ou usar a URL do arquivo no GitHub.
-2. Preencha as variáveis de ambiente do projeto:
-
-| Variável | Obrigatória | Observação |
-|---|---|---|
-| `DISCORD_TOKEN` | sim | Token do bot |
-| `DISCORD_CLIENT_ID` | sim | Application ID |
-| `TMDB_API_KEY` | recomendada | Busca em português e capas |
-| `OMDB_API_KEY` | recomendada | Notas do IMDb |
-| `DISCORD_GUILD_ID` | não | Deixe vazio em produção para valer em todos os servidores |
-| `IMAGE_TAG` | não | Padrão `latest`. Use `sha-<commit>` para fixar uma versão |
-| `REGISTER_COMMANDS_ON_START` | não | Padrão `true`: registra `/movie` e `/setup` ao iniciar |
-
-3. Clique em **Deploy**. A configuração dos servidores e o registro de posts ficam no volume `cine-bot-data` e não se perdem entre atualizações.
-
-### 3. Atualizar
-Faça push na `main` e espere o Actions terminar. Depois, no Docker Manager, refaça o deploy do projeto, puxando a imagem nova. Se usar `IMAGE_TAG` fixo, troque o valor antes de refazer o deploy.
-
-O container não expõe portas: o bot só faz conexões de saída para o Discord, o TMDB e o OMDb.
-
-### Testar a imagem localmente
-```bash
-docker build -t cine-bot .
-docker run --rm --env-file .env -v cine-bot-data:/app/data cine-bot
-```
+[MIT](LICENSE)
